@@ -3,7 +3,7 @@ const Donnees = (() => {
   // « ?appareil=nom », sur le Mac seulement : un deuxième appareil pour essayer, sans toucher aux vraies données.
   const essai = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).get('appareil');
   const CLE = 'compagnon-arda.v1' + (essai ? '.' + essai : '');
-  const vide = () => ({ version: 1, persos: [], biblio: [], jets: [], table: [], compagnons: [], repos: {} });
+  const vide = () => ({ version: 1, persos: [], biblio: [], jets: [], table: [], compagnons: [], repos: {}, notes: [] });
   let etat = vide(), erreur = '';
   try { const t = localStorage.getItem(CLE); if (t) etat = { ...vide(), ...JSON.parse(t) }; }
   catch (e) { erreur = 'La sauvegarde de cet appareil est illisible. Une copie a été mise de côté.'; try { localStorage.setItem(CLE + '.illisible', localStorage.getItem(CLE)); } catch (x) { /* mémoire pleine */ } }
@@ -59,6 +59,8 @@ const Donnees = (() => {
         p.prepMax = ''; nb++; const s = p.sorts.find(x => x.prepare && Import.plat(x.nom) === Import.plat(l.regleSorts.decocher));
         if (s && Regles.prepares(p) > Regles.limitePrep(p)) s.prepare = false;
       });
+      // Notes de campagne : secrets du MJ, installées sur le Mac seulement (fichier vidé pour tout autre appareil).
+      (l.notes || []).forEach(x => { if (!etat.notes.some(y => y.id === x.id)) { etat.notes.push(copie(x)); nb++; } });
       etat.livres.push(l.cle);
     });
     return nb;

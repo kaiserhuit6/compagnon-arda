@@ -274,3 +274,11 @@ body.parch{--encre:#3a2917;--main:"Apple Chancery","Bradley Hand","Snell Roundha
 .parch .carte,.bulle,.cartejet{background-clip:border-box;border-radius:9px 14px 8px 12px/12px 8px 14px 9px}
 .parch .pvl input.pvsaisie[data-pv]{border:0;border-radius:0;background:var(--ligne) bottom/100% 5px no-repeat}
 @media(max-width:599px){.parch .initi small{background:none!important;clip-path:none!important;color:var(--sang);padding:0;font-size:12px}}
+
+/* Notes de campagne (MJ) */
+.centre{min-width:0}.centre>.choixvolet{padding-top:12px;max-width:520px}.notes{padding:16px 0 40px;align-content:start}
+.notes .dossier{width:100%;min-height:48px;text-align:left;border-bottom:1px solid #a9843c66}.notes .dossier h3{margin:0}.notes section .liste{padding:6px 0 10px}
+.feuille[data-t=note],.feuille[data-t=editnote]{max-width:780px}.feuille[data-t=editnote] textarea{min-height:170px}
+.imagenote{display:block;max-width:100%;max-height:340px;margin:auto;border-radius:8px}
+.partnote{border-bottom:1px solid #a9843c88;padding-bottom:3px}.textenote{display:grid;gap:8px;line-height:1.5;overflow-wrap:anywhere;min-width:0}.textenote p,.textenote ul{margin:0}.textenote ul{padding-left:20px}.textenote h3{margin:8px 0 0;font-size:1.05em}
+.deborde{overflow-x:auto}.textenote table{border-collapse:collapse;width:100%;font-size:14px;overflow-wrap:normal}.textenote th,.textenote td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid #a9843c55}

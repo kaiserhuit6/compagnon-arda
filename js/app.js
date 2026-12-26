@@ -3,7 +3,7 @@
   const R = Regles, D = Donnees, n = R.n, S = R.signe;
   const $ = s => document.querySelector(s);
   const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const ui = { modale: null, mode: '', nb: 1, bonus: 0, filtre: 'objet', cherche: '', cat: '', rar: '', niv: '', classe: '', page: 1, tri: '', volet: 'persos', deplies: new Set(), ouverts: new Set(), nivs: {}, lances: {}, jet: null };
+  const ui = { modale: null, mode: '', nb: 1, bonus: 0, filtre: 'objet', cherche: '', cat: '', rar: '', niv: '', classe: '', page: 1, tri: '', volet: 'persos', cherchenote: '', deplies: new Set(), ouverts: new Set(), nivs: {}, lances: {}, jet: null };
   const TYPES = { objet: 'Objets', sort: 'Sorts', capacite: 'Capacités', race: 'Races', classe: 'Classes', historique: 'Historiques' };
   const UN = { objet: 'un objet', sort: 'un sort', race: 'une race', classe: 'une classe', historique: 'un historique', capacite: 'une capacité' };
   const CATS = [['arme', 'Armes'], ['armure', 'Armures'], ['bouclier', 'Boucliers'], ['bijou', 'Bijoux'], ['vetement', 'Vêtements'], ['consommable', 'Consommables'], ['nourriture', 'Nourriture'], ['objet', 'Objets']];
@@ -52,7 +52,7 @@
     return `<header class="barre"><h1>Compagnon Arda</h1></header><main class="page">
       <div class="rang"><h2 class="g">Personnages</h2>${btn('nouveau', 'Nouveau personnage', 'v')}</div>
       <div class="liste">${l || '<div class="cadre"><p class="vide">Aucun personnage pour l’instant.</p></div>'}</div>
-      ${cadreTable()}${Ligne.joueur ? '' : cadre('Côté MJ', `<p class="doux" style="margin-bottom:10px">Bibliothèque, dons aux personnages, objets repris ou échangés. ${D.etat.biblio.length} élément${D.etat.biblio.length > 1 ? 's' : ''}.</p>${btn('biblio', 'Ouvrir le côté MJ', 'v')}`)}
+      ${cadreTable()}${Ligne.joueur ? '' : cadre('Côté MJ', `<p class="doux" style="margin-bottom:10px">Notes de campagne, bibliothèque, dons aux personnages, objets repris ou échangés. ${D.etat.biblio.length} élément${D.etat.biblio.length > 1 ? 's' : ''}.</p>${btn('biblio', 'Ouvrir le côté MJ', 'v')}`)}
       ${cadre('Sauvegarde', `<p class="doux" style="margin-bottom:10px">${Ligne.relie ? 'Les fiches sont sur cet appareil et sur la table en ligne.' : 'Les fiches sont enregistrées sur cet appareil uniquement.'} Exporte un fichier pour les garder à l’abri.</p><div class="rang enroule">${btn('exporter', 'Exporter')}${Ligne.relie ? '' : btn('importer', 'Importer')}</div>`)}
     </main>`;
   }
@@ -441,10 +441,33 @@
   }
   const nbPrets = () => Ligne.mj ? D.etat.persos.filter(p => D.etat.repos[p.id]).length : 0;
   const voletPersos = () => `<div class="colonne synthese"><div class="rang"><h2 class="g">Personnages</h2>${D.etat.persos.length ? `<span class="doux">${rations(R.rationsGroupe(D.etat.persos))}</span>${btn('reposlong', 'Repos long' + (nbPrets() ? ` (${nbPrets()} prêt${nbPrets() > 1 ? 's' : ''})` : ''))}` : ''}</div>${D.etat.persos.length ? `<div class="cartes">${D.etat.persos.map(carte).join('')}</div>` : `<div class="cadre"><p class="vide">Aucun personnage pour l’instant.</p></div>`}${D.etat.table.length ? `<div class="rang"><h2 class="g">À la table</h2>${btn('videtable', 'Vider')}</div><div class="liste">${lignesTable(20)}</div>` : ''}</div>`;
+  /* ---------- Notes de campagne (MJ seulement) ---------- */
+  const DOSSIERS = ['Note du groupe', 'Règles', 'Livres', 'PNJ : Uldûn', 'PNJ : Ragnarost', 'PNJ', 'Bestiaire'];
+  const dossiers = () => [...new Set([...DOSSIERS, ...D.etat.notes.map(x => x.dossier || 'Livres')])];
+  // Titres (#), listes (-) et tableaux (|) ; le reste est du texte.
+  function texteNote(t) {
+    let s = '', bloc = '', l = [];
+    const vider = () => { if (l.length) s += bloc === 'ul' ? `<ul>${l.map(x => `<li>${x}</li>`).join('')}</ul>` : `<div class="deborde"><table>${l.map((r, i) => `<tr>${r.map(c => i ? `<td>${c}</td>` : `<th>${c}</th>`).join('')}</tr>`).join('')}</table></div>`; l = []; bloc = ''; };
+    const dans = (b, x) => { if (bloc !== b) vider(); bloc = b; l.push(x); };
+    String(t || '').split('\n').forEach(x => {
+      if (/^\|.*\|$/.test(x)) return dans('table', x.slice(1, -1).split('|').map(c => h(c.trim())));
+      if (/^- /.test(x)) return dans('ul', h(x.slice(2)));
+      vider(); if (/^#+ /.test(x)) s += `<h3>${h(x.replace(/^#+ /, ''))}</h3>`; else if (x.trim()) s += `<p>${h(x)}</p>`;
+    });
+    vider(); return s;
+  }
+  const choixVolet = l => { const la = l.some(([k]) => k === ui.volet) ? ui.volet : 'persos'; return `<div class="puces choixvolet">${l.map(([k, t]) => `<button class="puce g ${la === k ? 'on' : ''}" data-a="volet" data-v="${k}" aria-pressed="${la === k}">${t}</button>`).join('')}</div>`; };
+  function voletNotes() {
+    const N = D.etat.notes, q = Import.plat(ui.cherchenote).trim(), ligne = x => `<button class="ligne" data-a="note" data-v="${h(x.id)}">${image(x.image, x.titre)}<span class="g"><b>${h(x.titre)}</b>${q ? `<br><span class="petit doux">${h(x.dossier)}</span>` : ''}</span></button>`;
+    const vus = N.filter(x => Import.plat([x.titre, x.dossier, x.texte, x.secret, x.fiche].join(' ')).includes(q));
+    return `<div class="colonne notes"><div class="rang"><h2 class="g">Notes de campagne</h2>${btn('editnote', 'Nouvelle note', 'v')}</div>
+      <input id="cherchenote" type="search" value="${h(ui.cherchenote)}" placeholder="Chercher dans les notes" aria-label="Chercher dans les notes" autocomplete="off">
+      ${q ? `<p class="petit doux">${vus.length} note${vus.length > 1 ? 's' : ''}</p><div class="liste">${vus.map(ligne).join('')}</div>` : dossiers().map(d => { const l = N.filter(x => (x.dossier || 'Livres') === d), o = ui.ouverts.has('notes|' + d); return l.length ? `<section><button class="rang dossier" data-a="dossier" data-v="${h(d)}" aria-expanded="${o}"><h3 class="g">${h(d)}</h3><span class="doux">${l.length} ${o ? '▴' : '▾'}</span></button>${o ? `<div class="liste">${l.map(ligne).join('')}</div>` : ''}</section>` : ''; }).join('') || '<p class="vide">Aucune note pour l’instant.</p>'}</div>`;
+  }
   function vueBiblio() {
     const large = innerWidth >= 900, d = Mouvements.dernier, ferme = D.etat.tiroirFerme;
     return `<header class="barre">${btn('accueil', '‹', 'mini', '', 'aria-label="Retour"')}<h1>Côté MJ</h1>${btn('annuler', 'Annuler', '', '', d ? `title="${h(d)}"` : 'disabled')}${btn('edit', 'Créer', 'v')}</header>
-      ${large ? `<main class="page mj ${ferme ? 'ferme' : ''}">${voletPersos()}${ferme ? '<button class="languette" data-a="tiroir" aria-expanded="false"><span>‹ Bibliothèque</span></button>' : voletBiblio()}</main>` : `<main class="page"><div class="puces">${[['persos', 'Personnages'], ['biblio', 'Bibliothèque']].map(([k, t]) => `<button class="puce g ${ui.volet === k ? 'on' : ''}" data-a="volet" data-v="${k}" aria-pressed="${ui.volet === k}">${t}</button>`).join('')}</div>${ui.volet === 'persos' ? voletPersos() : voletBiblio()}</main>`}`;
+      ${large ? `<main class="page mj ${ferme ? 'ferme' : ''}"><div class="centre">${choixVolet([['persos', 'Personnages'], ['notes', 'Notes de campagne']])}${ui.volet === 'notes' ? voletNotes() : voletPersos()}</div>${ferme ? '<button class="languette" data-a="tiroir" aria-expanded="false"><span>‹ Bibliothèque</span></button>' : voletBiblio()}</main>` : `<main class="page">${choixVolet([['persos', 'Personnages'], ['notes', 'Notes'], ['biblio', 'Bibliothèque']])}${ui.volet === 'persos' ? voletPersos() : ui.volet === 'notes' ? voletNotes() : voletBiblio()}</main>`}`;
   }
   function lignesPouvoirs(d) {
     const sorts = D.etat.biblio.filter(b => b.type === 'sort').map(b => [b.nom, b.nom]).sort((a, b) => a[1].localeCompare(b[1], 'fr'));
@@ -491,6 +514,16 @@
       <div class="rang enroule">${tous().length > 1 ? btn('offre', 'Donner à…', '', o.id) : ''}${Ligne.joueur ? '' : btn('editobjet', 'Modifier (MJ)', '', o.id)}${btn('jeter', 'Jeter', 'r', o.id)}</div>`;
   }
   const F = {
+    note(m) {
+      const x = D.etat.notes.find(y => y.id === m.id); if (!x) return ['Note', '<p class="vide">Cette note n’existe plus.</p>'];
+      const part = (titre, v) => v ? `<h3 class="partnote">${titre}</h3><div class="textenote">${texteNote(v)}</div>` : '';
+      return [h(x.titre), `${x.image ? `<img class="imagenote" src="${h(x.image)}" alt="" loading="lazy">` : ''}<p class="petit doux">${h(x.dossier)}${x.partage ? '. Page ouverte aux joueurs dans Roll20, sauf les notes du MJ.' : ''}</p>
+        ${part('Texte', x.texte) + part('Notes du MJ', x.secret) + part('Fiche', x.fiche) || '<p class="vide">Pas de texte dans cette note.</p>'}<div class="rang enroule">${btn('editnote', 'Modifier', '', x.id)}${btn('supprimernote', 'Supprimer', 'r', x.id)}</div>`];
+    },
+    editnote(m) {
+      return [m.id ? 'Modifier la note' : 'Nouvelle note', `${champ('d', 'titre', 'Titre')}${champ('d', 'dossier', 'Dossier', { liste: dossiers().map(d => [d, d]) })}${champ('d', 'texte', 'Texte', { long: 1 })}${champ('d', 'secret', 'Notes du MJ', { long: 1 })}${champ('d', 'fiche', 'Fiche', { long: 1 })}
+        <p class="petit doux">Un # en début de ligne fait un titre, un tiret fait une liste.</p><div class="rang fin">${btn('fermer', 'Annuler')}${btn('gardernote', 'Enregistrer', 'v')}</div>`];
+    },
     montee(m) {
       const p = perso(), ctx = contexte();
       if (m.idx === undefined) {
@@ -828,6 +861,15 @@
     },
     montremaitrise(v) { const [type, nom] = v.split('|'); annoncer(perso(), nom, type, '', `${nom} : noté dans le journal de la table`); },
     montreetat(v) { const e = ETATS.find(x => x.id === v); annoncer(perso(), e.nom, 'État', e.texte, `${e.nom} montré à la table`); },
+    dossier(v) { const k = 'notes|' + v; ui.ouverts.has(k) ? ui.ouverts.delete(k) : ui.ouverts.add(k); dessiner(); },
+    note: v => ouvrir('note', { id: v }),
+    editnote(v) { const x = D.etat.notes.find(y => y.id === v); ouvrir('editnote', { id: v, d: x ? D.copie(x) : { titre: '', dossier: 'Livres', image: '', texte: '', secret: '', fiche: '' } }); },
+    gardernote() {
+      const m = ui.modale, d = m.d; d.titre = String(d.titre || '').trim(); if (!d.titre) return dire('Il manque le titre.');
+      const i = D.etat.notes.findIndex(x => x.id === m.id); if (i < 0) { d.id = D.id(); D.etat.notes.push(d); } else D.etat.notes[i] = d;
+      ui.ouverts.add('notes|' + d.dossier); ui.modale = { t: 'note', id: d.id }; dire('Note enregistrée'); maj();
+    },
+    supprimernote(v) { const x = D.etat.notes.find(y => y.id === v); demander('Supprimer cette note ?', `${x.titre} disparaît de tes notes de campagne.`, 'Supprimer', () => { D.etat.notes = D.etat.notes.filter(y => y.id !== v); const texte = `${x.titre} : note supprimée`; Mouvements.noter(texte, () => { D.etat.notes.push({ ...x, id: D.id() }); return true; }); geste({ ok: true, texte }); }); },
     accueil: () => aller(''), biblio: () => aller('biblio'), ouvrir: v => aller('perso/' + v), onglet: v => location.replace('#/perso/' + route().id + '/' + v),
     fiche: () => aller('perso/' + route().id), modifier: () => aller('creer/' + route().id + '/1'), etape: v => location.replace('#/creer/' + route().id + '/' + v),
     nouveau() {
@@ -1075,7 +1117,7 @@
 
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-a]'); if (!el || el.disabled) return;
-    if (el.dataset.a === 'voile') { if (e.target === el && !['edit'].includes(ui.modale.t)) A.fermer(); return; }
+    if (el.dataset.a === 'voile') { if (e.target === el && !['edit', 'editnote'].includes(ui.modale.t)) A.fermer(); return; }
     A[el.dataset.a]?.(el.dataset.v, el);
   });
   document.addEventListener('change', e => {
@@ -1112,7 +1154,7 @@
   document.addEventListener('pointerdown', () => { appui = true; }, true);
   ['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, leve, true)); addEventListener('blur', leve);
   document.addEventListener('focusout', () => { if (attente) setTimeout(finSaisie); });
-  document.addEventListener('input', e => { if (e.target.id === 'cherche') { ui.cherche = e.target.value; const s = e.target.selectionStart; dessiner(); $('#cherche').setSelectionRange(s, s); } });
+  document.addEventListener('input', e => { if (e.target.id === 'cherchenote') { ui.cherchenote = e.target.value; const s = e.target.selectionStart; dessiner(); $('#cherchenote').setSelectionRange(s, s); } if (e.target.id === 'cherche') { ui.cherche = e.target.value; const s = e.target.selectionStart; dessiner(); $('#cherche').setSelectionRange(s, s); } });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && gl) return lacher(false); if (e.key === 'Escape' && ui.modale) A.fermer(); if (e.key === 'Enter' && e.target.matches('input[data-b]')) e.target.blur(); });
   // « Nouveau » disparaît quand on quitte la rubrique où l'élément a été vu.
   let vue = route();

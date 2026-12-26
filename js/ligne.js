@@ -2,9 +2,9 @@
    L'appareil garde toujours sa propre copie. Ce fichier envoie ce qui a changé et reçoit le reste. */
 const Ligne = (() => {
   const D = Donnees, BASE = 'https://ihknwmcoptddqfitiwyu.supabase.co', CLE = 'sb_publishable_TTppzumKTc9_DXpf8SXlSQ_74vhV_AQ';
-  const RANGE = D.cle + '.ligne', vierge = () => ({ code: '', essai: '', role: '', nom: '', moi: '', depuis: 0, fiches: {}, biblio: {}, table: {}, livres: null });
+  const RANGE = D.cle + '.ligne', vierge = () => ({ code: '', essai: '', role: '', nom: '', moi: '', depuis: 0, fiches: {}, biblio: {}, table: {}, livres: null, notes: {} });
   let L = vierge(), etat = '', membres = [], occupe = false, encore = false, minuteur = 0, rappel = () => {}, pret = false;
-  try { L = { ...vierge(), ...JSON.parse(localStorage.getItem(RANGE) || '{}') }; } catch (e) { /* lien à refaire */ }
+  try { const s = JSON.parse(localStorage.getItem(RANGE) || '{}'); L = { ...vierge(), ...s }; if (s.role === 'mj' && !s.notes) L.depuis = 0; /* lien d’avant les notes : tout relire une fois */ } catch (e) { /* lien à refaire */ }
   const garder = () => { try { localStorage.setItem(RANGE, JSON.stringify(L)); return true; } catch (e) { return false; } };
 
   /* Comparer et fusionner. L'ordre des rubriques ne compte pas : la base ne le garde pas. */
@@ -81,6 +81,16 @@ const Ligne = (() => {
       if (x.s) delete E.repos[x.i]; else E.repos[x.i] = true; return true;
     }
     if (x.g === 'reglage' && x.i === 'livres') { L.livres = { v: x.v, d: x.d }; E.livres = [...new Set([...(E.livres || []), ...(x.d.l || [])])]; }
+    // Notes de campagne : genre « reglage », le seul que la base n'envoie jamais à un joueur.
+    if (x.g === 'reglage' && x.i.startsWith('note:')) {
+      const id = x.i.slice(5), k = E.notes.findIndex(y => y.id === id), b = L.notes[id];
+      if (b && x.v <= b.v) return false;
+      if (x.s) { delete L.notes[id]; if (k >= 0) E.notes.splice(k, 1); return k >= 0; }
+      L.notes[id] = { v: x.v, d: x.d };
+      if (k < 0) { if (!b) E.notes.push(D.copie(x.d)); return !b; }
+      const t = D.copie(fusion(b?.d, E.notes[k], x.d)); if (egal(t, E.notes[k])) return false;
+      E.notes[k] = t; return true;
+    }
     return false;
   }
   function aEnvoyer() {
@@ -94,6 +104,8 @@ const Ligne = (() => {
     if (L.role === 'mj') {
       const b = new Set(); E.biblio.forEach(x => { b.add(x.id); if (L.biblio[x.id] !== marque(x)) l.push({ g: 'biblio', i: x.id, d: x }); });
       Object.keys(L.biblio).filter(i => !b.has(i)).forEach(i => l.push({ g: 'biblio', i, s: true }));
+      const notes = new Set(); E.notes.forEach(x => { notes.add(x.id); if (!egal(x, L.notes[x.id]?.d)) l.push({ g: 'reglage', i: 'note:' + x.id, v: L.notes[x.id]?.v || 0, d: x }); });
+      Object.keys(L.notes).filter(i => !notes.has(i)).forEach(i => l.push({ g: 'reglage', i: 'note:' + i, v: L.notes[i].v, s: true }));
       if (!egal([...(E.livres || [])].sort(), [...(L.livres?.d.l || [])].sort())) l.push({ g: 'reglage', i: 'livres', v: L.livres?.v || 0, d: { l: E.livres || [] } });
     }
     return l;
@@ -120,8 +132,8 @@ const Ligne = (() => {
           if (r.refus) { if (r.g === 'table') L.table[r.i] = 1; else if (r.g === 'repos') L.repos = { ...(L.repos || {}), [r.i]: !!D.etat.repos[r.i] }; else if (r.g === 'fiche') { delete L.fiches[r.i]; D.etat.persos = D.etat.persos.filter(p => p.id !== r.i); L.depuis = 0; } info.change = true; return; }
           if (r.conflit) {
             conflit = true;
-            if (x.s && !r.s) L.fiches[r.i].v = r.v; // supprimée ici : la suppression est renvoyée
-            else if (r.g === 'reglage') { L.livres = { v: r.v, d: r.d }; D.etat.livres = [...new Set([...(D.etat.livres || []), ...(r.d.l || [])])]; }
+            if (x.s && !r.s) (r.g === 'reglage' ? L.notes[r.i.slice(5)] : L.fiches[r.i]).v = r.v; // supprimée ici : la suppression est renvoyée
+            else if (r.g === 'reglage' && r.i === 'livres') { L.livres = { v: r.v, d: r.d }; D.etat.livres = [...new Set([...(D.etat.livres || []), ...(r.d.l || [])])]; }
             else if (recevoir(r, info.neufs)) info.change = true;
             return;
           }
@@ -133,7 +145,8 @@ const Ligne = (() => {
           } else if (r.g === 'biblio') { if (r.s) delete L.biblio[r.i]; else L.biblio[r.i] = somme(canon(r.d || x.d)); }
           else if (r.g === 'table') { if (r.s) delete L.table[r.i]; else L.table[r.i] = 1; }
           else if (r.g === 'repos') L.repos = { ...(L.repos || {}), [r.i]: !r.s };
-          else if (r.g === 'reglage') L.livres = { v: r.v, d: x.d };
+          else if (r.g === 'reglage' && r.i === 'livres') L.livres = { v: r.v, d: x.d };
+          else if (r.g === 'reglage') { if (r.s) delete L.notes[r.i.slice(5)]; else L.notes[r.i.slice(5)] = { v: r.v, d: r.d || x.d }; }
         });
       }
       if (!conflit) return;
