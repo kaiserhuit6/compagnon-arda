@@ -67,10 +67,12 @@
     return `<header class="barre"><h1>Compagnon Arda</h1></header><main class="page">
       <div class="rang"><h2 class="g">Personnages</h2>${btn('nouveau', 'Nouveau personnage', 'v')}</div>
       <div class="liste">${l || '<div class="cadre"><p class="vide">Aucun personnage pour l’instant.</p></div>'}</div>
-      ${cadreTable()}${Ligne.joueur ? '' : cadre('Côté MJ', `<p class="doux" style="margin-bottom:10px">Notes de campagne, bibliothèque, dons aux personnages, objets repris ou échangés. ${D.etat.biblio.length} élément${D.etat.biblio.length > 1 ? 's' : ''}.</p>${btn('biblio', 'Ouvrir le côté MJ', 'v')}`)}
+      ${cadre('Tableau d’aventure', `<p class="doux" style="margin-bottom:10px">La carte de la région, vos notes et vos quêtes. Tout le monde écrit et dessine dessus.</p>${btn('tableau', 'Ouvrir le tableau', 'v')}`)}
+      ${notesJoueur()}${cadreTable()}${Ligne.joueur ? '' : cadre('Côté MJ', `<p class="doux" style="margin-bottom:10px">Notes de campagne, bibliothèque, dons aux personnages, objets repris ou échangés. ${D.etat.biblio.length} élément${D.etat.biblio.length > 1 ? 's' : ''}.</p>${btn('biblio', 'Ouvrir le côté MJ', 'v')}`)}
       ${cadre('Sauvegarde', `<p class="doux" style="margin-bottom:10px">${Ligne.relie ? 'Les fiches sont sur cet appareil et sur la table en ligne.' : 'Les fiches sont enregistrées sur cet appareil uniquement.'} Exporte un fichier pour les garder à l’abri.</p><div class="rang enroule">${btn('exporter', 'Exporter')}${Ligne.relie ? '' : btn('importer', 'Importer')}</div>`)}
     </main>`;
   }
+  const vueTableau = () => `<div class="vuetableau"><header class="barre">${btn('accueil', '‹', 'mini', '', 'aria-label="Retour"')}<h1>Tableau d’aventure</h1>${Ligne.joueur ? '' : btn('tabvide', 'Tout effacer')}</header>${Ligne.tableauPret ? '<main id="tableau"></main>' : `<main class="page"><p class="vide">${Ligne.mj ? 'La base en ligne ne connaît pas encore le tableau : le script de mise à jour doit être lancé dans Supabase.' : Ligne.etat === 'ok' ? 'Le tableau n’est pas encore ouvert par le MJ.' : ETATS_LIGNE[Ligne.etat]}</p></main>`}</div>`;
   const ETATS_LIGNE = { ok: 'Relié, tout est à jour.', attente: 'Table injoignable pour le moment. Tes changements partiront tout seuls.', refuse: 'Ce lien ne marche plus. Demande un nouveau lien au MJ.', '': 'Connexion en cours.' };
   function cadreTable() {
     const p = t => `<p class="doux" style="margin-bottom:10px">${t}</p>`;
@@ -472,8 +474,11 @@
     vider(); return s;
   }
   const choixVolet = l => { const la = l.some(([k]) => k === ui.volet) ? ui.volet : 'persos'; return `<div class="puces choixvolet">${l.map(([k, t]) => `<button class="puce g ${la === k ? 'on' : ''}" data-a="volet" data-v="${k}" aria-pressed="${la === k}">${t}</button>`).join('')}</div>`; };
+  const boutonVoir = x => btn('montrernote', x.visible ? 'Cacher' : 'Montrer', x.visible ? 'v' : '', x.id, `aria-label="${x.visible ? 'Cacher aux joueurs' : 'Montrer aux joueurs'} : ${h(x.titre)}"`);
+  // Accueil d'un joueur : les notes que le MJ a montrées.
+  const notesJoueur = () => Ligne.joueur && D.etat.notes.length ? cadre('Notes de campagne', `<div class="liste">${[...D.etat.notes].sort((a, b) => a.titre.localeCompare(b.titre, 'fr')).map(x => `<button class="ligne" data-a="note" data-v="${h(x.id)}">${image(x.image, x.titre)}<b class="g">${h(x.titre)}</b></button>`).join('')}</div>`) : '';
   function voletNotes() {
-    const N = D.etat.notes, q = Import.plat(ui.cherchenote).trim(), ligne = x => `<button class="ligne" data-a="note" data-v="${h(x.id)}">${image(x.image, x.titre)}<span class="g"><b>${h(x.titre)}</b>${q ? `<br><span class="petit doux">${h(x.dossier)}</span>` : ''}</span></button>`;
+    const N = D.etat.notes, q = Import.plat(ui.cherchenote).trim(), ligne = x => `<div class="ligne">${image(x.image, x.titre)}<button class="g" style="text-align:left;min-height:44px" data-a="note" data-v="${h(x.id)}"><b>${h(x.titre)}</b>${q || x.visible ? `<br><span class="petit doux">${[q && h(x.dossier), x.visible && 'Visible par les joueurs'].filter(Boolean).join('. ')}</span>` : ''}</button>${boutonVoir(x)}</div>`;
     const vus = N.filter(x => Import.plat([x.titre, x.dossier, x.texte, x.secret, x.fiche].join(' ')).includes(q));
     return `<div class="colonne notes"><div class="rang"><h2 class="g">Notes de campagne</h2>${btn('editnote', 'Nouvelle note', 'v')}</div>
       <input id="cherchenote" type="search" value="${h(ui.cherchenote)}" placeholder="Chercher dans les notes" aria-label="Chercher dans les notes" autocomplete="off">
@@ -529,11 +534,17 @@
       <div class="rang enroule">${tous().length > 1 ? btn('offre', 'Donner à…', '', o.id) : ''}${Ligne.joueur ? '' : btn('editobjet', 'Modifier (MJ)', '', o.id)}${btn('jeter', 'Jeter', 'r', o.id)}</div>`;
   }
   const F = {
+    tabtexte(m) {
+      const r = m.genre === 'repere';
+      return [m.neuf ? (r ? 'Nouveau repère' : 'Nouveau texte') : (r ? 'Repère' : 'Texte'), `${champ('d', 'texte', r ? 'Nom du lieu' : 'Texte', r ? {} : { long: 1 })}${r ? '' : champ('d', 's', 'Taille', { liste: [['14', 'Petit'], ['19', 'Moyen'], ['28', 'Grand']] })}
+        <div class="puces">${Tableau.COULEURS.map(([k, nom, c]) => `<button class="pastille ${m.d.c === k ? 'on' : ''}" style="--c:${c}" data-a="tabtextecouleur" data-v="${k}" aria-label="${nom}" aria-pressed="${m.d.c === k}"></button>`).join('')}</div>
+        <div class="rang enroule">${m.neuf ? '' : btn('tabote', 'Effacer', 'r')}<span class="g"></span>${btn('fermer', 'Annuler')}${btn('tabgarde', 'Enregistrer', 'v')}</div>`];
+    },
     note(m) {
-      const x = D.etat.notes.find(y => y.id === m.id); if (!x) return ['Note', '<p class="vide">Cette note n’existe plus.</p>'];
-      const part = (titre, v) => v ? `<h3 class="partnote">${titre}</h3><div class="textenote">${texteNote(v)}</div>` : '';
-      return [h(x.titre), `${x.image ? `<img class="imagenote" data-scelle="${h(x.image)}" ${claire(x.image) ? `src="${h(claire(x.image))}"` : 'hidden'} alt="">` : ''}<p class="petit doux">${h(x.dossier)}${x.partage ? '. Page ouverte aux joueurs dans Roll20, sauf les notes du MJ.' : ''}</p>
-        ${part('Texte', x.texte) + part('Notes du MJ', x.secret) + part('Fiche', x.fiche) || '<p class="vide">Pas de texte dans cette note.</p>'}<div class="rang enroule">${btn('editnote', 'Modifier', '', x.id)}${btn('supprimernote', 'Supprimer', 'r', x.id)}</div>`];
+      const x = D.etat.notes.find(y => y.id === m.id); if (!x) return ['Note', '<p class="vide">Cette note n’est plus là.</p>'];
+      const part = (titre, v) => v ? `${titre ? `<h3 class="partnote">${titre}</h3>` : ''}<div class="textenote">${texteNote(v)}</div>` : '';
+      return [h(x.titre), `${x.image ? `<img class="imagenote" data-scelle="${h(x.image)}" ${claire(x.image) ? `src="${h(claire(x.image))}"` : 'hidden'} alt="">` : ''}<p class="petit doux">${h(x.dossier)}</p>${Ligne.joueur ? '' : `<div class="rang"><span class="g">${x.visible ? 'Visible par les joueurs' : 'Cachée aux joueurs'}<br><span class="petit doux">${x.texte ? 'Ils voient le titre, l’image et le texte.' : x.image ? 'Ils ne voient que le titre et l’image : le champ Texte est vide.' : 'Ils ne voient que le titre : il n’y a ni texte, ni image.'} Jamais les notes du MJ ni la fiche.</span></span>${boutonVoir(x)}</div>`}
+        ${part(Ligne.joueur ? '' : 'Texte', x.texte) + part('Notes du MJ', x.secret) + part('Fiche', x.fiche) || (Ligne.joueur ? '' : '<p class="vide">Pas de texte dans cette note.</p>')}${Ligne.joueur ? '' : `<div class="rang enroule">${btn('editnote', 'Modifier', '', x.id)}${btn('supprimernote', 'Supprimer', 'r', x.id)}</div>`}`];
     },
     editnote(m) {
       return [m.id ? 'Modifier la note' : 'Nouvelle note', `${champ('d', 'titre', 'Titre')}${champ('d', 'dossier', 'Dossier', { liste: dossiers().map(d => [d, d]) })}${champ('d', 'texte', 'Texte', { long: 1 })}${champ('d', 'secret', 'Notes du MJ', { long: 1 })}${champ('d', 'fiche', 'Fiche', { long: 1 })}
@@ -750,11 +761,14 @@
     const a = document.activeElement, cle = a?.dataset?.b ? `[data-r="${a.dataset.r}"][data-b="${a.dataset.b}"]` : a?.id ? '#' + a.id : a?.dataset?.a ? `[data-a="${a.dataset.a}"][data-v="${CSS.escape(a.dataset.v || '')}"]` : '';
     const sel = a && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
     const f = $('.feuille'), y = f?.scrollTop, memeModale = f?.dataset.t === ui.modale?.t, volet = $('.tiroir')?.scrollTop, ouverts = f ? [...f.querySelectorAll('details')].map(d => d.open) : [];
-    const V = { accueil: vueAccueil, perso: vueFiche, creer: vueCreation, biblio: vueBiblio };
+    const V = { accueil: vueAccueil, perso: vueFiche, creer: vueCreation, biblio: vueBiblio, tableau: vueTableau };
     const listeCapa = '.capas > .liste, .capas > .rangees', hautCapa = $(listeCapa)?.scrollTop;
     if (location.hash !== derniere) ui.range = '';
     bulle.hidden = true;
-    $('#app').innerHTML = (Ligne.joueur && route().vue === 'biblio' ? vueAccueil : V[route().vue] || vueAccueil)();
+    const surTableau = route().vue === 'tableau'; Ligne.vif = surTableau;
+    if (surTableau && Ligne.tableauPret && $('#tableau')) Tableau.rafraichir(); // jamais refait en entier : un trait peut être en cours
+    else $('#app').innerHTML = (Ligne.joueur && route().vue === 'biblio' ? vueAccueil : V[route().vue] || vueAccueil)();
+    if (surTableau && $('#tableau')) Tableau.monter($('#tableau'), { change: maj, texte: (x, genre) => ouvrir('tabtexte', { d: D.copie(x), genre, neuf: !D.etat.tableau.some(y => y.id === x.id) }) });
     if (ui.modale) { const [t, c] = F[ui.modale.t](ui.modale); $('#modale').innerHTML = `<div class="voile" data-a="voile"><section class="feuille" role="dialog" aria-modal="true" aria-label="${t}" data-t="${ui.modale.t}"><header><h2>${t}</h2>${fermer}</header>${c}</section></div>`; }
     else $('#modale').innerHTML = '';
     document.body.style.overflow = ui.modale ? 'hidden' : ''; $('#app').inert = !!ui.modale;
@@ -877,7 +891,16 @@
     montremaitrise(v) { const [type, nom] = v.split('|'); annoncer(perso(), nom, type, '', `${nom} : noté dans le journal de la table`); },
     montreetat(v) { const e = ETATS.find(x => x.id === v); annoncer(perso(), e.nom, 'État', e.texte, `${e.nom} montré à la table`); },
     dossier(v) { const k = 'notes|' + v; ui.ouverts.has(k) ? ui.ouverts.delete(k) : ui.ouverts.add(k); dessiner(); },
+    tableau: () => aller('tableau'), taboutil: v => Tableau.outil(v), tabcouleur: v => Tableau.couleur(v), tabtrait: () => Tableau.epais(), tabzoom: v => Tableau.zoom(v), tabannule: () => Tableau.annuler(),
+    tabtextecouleur(v) { ui.modale.d.c = v; dessiner(); },
+    tabgarde() { const d = ui.modale.d; d.texte = String(d.texte || '').trim().slice(0, 3000); if (!d.texte) return dire('Il manque le texte.'); ui.modale = null; Tableau.poser(d); },
+    tabote() { const i = ui.modale.d.id; ui.modale = null; Tableau.oter([i]); },
+    tabvide() { demander('Effacer tout le tableau ?', 'Les textes, les dessins et les repères disparaissent pour tout le monde. La carte reste. « Annuler », en bas du tableau, les fait revenir tant que cette page est ouverte.', 'Tout effacer', () => { ui.modale = null; Tableau.oter(D.etat.tableau.map(x => x.id)); }); },
     note: v => ouvrir('note', { id: v }),
+    montrernote(v) {
+      const x = D.etat.notes.find(y => y.id === v); if (!x || Ligne.joueur) return; if (!Ligne.mj) return dire('Relie d’abord la table en ligne.');
+      x.visible = !x.visible; dire(x.visible ? `${x.titre} : montrée aux joueurs` : `${x.titre} : cachée aux joueurs`); maj();
+    },
     editnote(v) { const x = D.etat.notes.find(y => y.id === v); ouvrir('editnote', { id: v, d: x ? D.copie(x) : { titre: '', dossier: 'Livres', image: '', texte: '', secret: '', fiche: '' } }); },
     gardernote() {
       const m = ui.modale, d = m.d; d.titre = String(d.titre || '').trim(); if (!d.titre) return dire('Il manque le titre.');
@@ -1045,7 +1068,7 @@
     if (info.change || info.etat || ui.modale?.t === 'joueurs') aRefaire = true;
     const neufs = D.etat.persos.filter(p => D.etat.repos[p.id] && !prets.has(p.id)); prets = new Set(Object.keys(D.etat.repos));
     if (Ligne.mj && neufs.length) { if (ui.modale?.t === 'reposlong' && ui.modale.etape !== 2) ui.modale.prets = [...new Set([...ui.modale.prets, ...neufs.map(p => p.id)])]; dire(neufs.map(p => p.nom || 'Sans nom').join(', ') + (neufs.length > 1 ? ' : prêts à dormir' : ' : prêt à dormir')); }
-    if (Ligne.joueur && info.neufs.length) dire('Reçu : ' + info.neufs.map(x => x.nom).join(', '));
+    if (Ligne.joueur && info.neufs.length) dire([['Reçu : ', info.neufs.filter(x => x.nom).map(x => x.nom)], ['Note du MJ, à lire sur l’accueil : ', info.neufs.filter(x => x.note).map(x => x.note)]].filter(([, l]) => l.length).map(([t, l]) => t + l.join(', ')).join('. '));
     else if (info.corrige && Ligne.joueur) dire('Seul le MJ peut ajouter ou modifier un objet.');
     else if (info.etat && Ligne.etat !== 'ok' && Ligne.relie) dire(ETATS_LIGNE[Ligne.etat]);
   }

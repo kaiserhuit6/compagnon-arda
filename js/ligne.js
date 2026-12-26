@@ -2,9 +2,11 @@
    L'appareil garde toujours sa propre copie. Ce fichier envoie ce qui a changé et reçoit le reste. */
 const Ligne = (() => {
   const D = Donnees, BASE = 'https://ihknwmcoptddqfitiwyu.supabase.co', CLE = 'sb_publishable_TTppzumKTc9_DXpf8SXlSQ_74vhV_AQ';
-  const RANGE = D.cle + '.ligne', vierge = () => ({ code: '', essai: '', role: '', nom: '', moi: '', depuis: 0, fiches: {}, biblio: {}, table: {}, livres: null, notes: {} });
-  let L = vierge(), etat = '', membres = [], occupe = false, encore = false, minuteur = 0, rappel = () => {}, pret = false;
-  try { const s = JSON.parse(localStorage.getItem(RANGE) || '{}'); L = { ...vierge(), ...s }; if (s.role === 'mj' && !s.notes) L.depuis = 0; /* lien d’avant les notes : tout relire une fois */ } catch (e) { /* lien à refaire */ }
+  const RANGE = D.cle + '.ligne', vierge = () => ({ code: '', essai: '', role: '', nom: '', moi: '', depuis: 0, fiches: {}, biblio: {}, table: {}, livres: null, notes: {}, montrees: {}, tableau: {} });
+  let L = vierge(), etat = '', membres = [], occupe = false, encore = false, minuteur = 0, rappel = () => {}, pret = false, tableauPret = false, vif = false;
+  try { const s = JSON.parse(localStorage.getItem(RANGE) || '{}'); L = { ...vierge(), ...s }; if (s.code && !s.tableau) L.depuis = 0; /* lien d’avant les notes ou le tableau : tout relire une fois */ } catch (e) { /* lien à refaire */ }
+  // Une version d'avant le partage des notes les rangeait dans la bibliothèque : on relit la table.
+  if (D.etat.biblio.some(b => b.type === 'note')) { D.etat.biblio = D.etat.biblio.filter(b => b.type !== 'note'); Object.keys(L.biblio).forEach(i => { if (i.startsWith('note:')) delete L.biblio[i]; }); L.depuis = 0; }
   const garder = () => { try { localStorage.setItem(RANGE, JSON.stringify(L)); return true; } catch (e) { return false; } };
 
   /* Comparer et fusionner. L'ordre des rubriques ne compte pas : la base ne le garde pas. */
@@ -29,6 +31,9 @@ const Ligne = (() => {
   const somme = t => { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } return ((a ^ b >>> 16) >>> 0).toString(36) + ((b ^ a >>> 13) >>> 0).toString(36); };
   let sommes = new WeakMap(); // la bibliothèque remplace ses éléments, elle ne les modifie pas sur place
   const marque = b => { let s = sommes.get(b); if (!s) sommes.set(b, s = somme(canon(b))); return s; };
+
+  // Ce que les joueurs reçoivent d'une note montrée. Ni les notes du MJ, ni la fiche de combat. Toute rubrique ajoutée ici devient publique.
+  const publique = x => ({ type: 'note', id: x.id, titre: x.titre || '', dossier: x.dossier || '', image: x.image || '', texte: x.texte || '' });
 
   /* Échanges */
   async function demander(nom, corps) {
@@ -62,6 +67,15 @@ const Ligne = (() => {
       if (x.s) { if (k < 0) return false; E.compagnons.splice(k, 1); } else if (k < 0) E.compagnons.push(x.d); else E.compagnons[k] = x.d;
       return true;
     }
+    if (x.g === 'biblio' && x.i.startsWith('note:')) { // copie publique d'une note montrée
+      const id = x.i.slice(5), m = x.s ? undefined : somme(canon(x.d)), k = E.notes.findIndex(y => y.id === id);
+      if (L.montrees[id] === m) return false;
+      const neuve = !L.montrees[id]; if (x.s) delete L.montrees[id]; else L.montrees[id] = m;
+      if (L.role === 'mj') return false; // le MJ a déjà l'original
+      if (x.s) { if (k >= 0) E.notes.splice(k, 1); return k >= 0; }
+      if (k < 0) E.notes.push(x.d); else E.notes[k] = x.d;
+      if (neuve) neufs.push({ note: x.d.titre }); return true;
+    }
     if (x.g === 'biblio') {
       const k = E.biblio.findIndex(y => y.id === x.i);
       if (x.s) { delete L.biblio[x.i]; if (k >= 0) E.biblio.splice(k, 1); return k >= 0; }
@@ -74,6 +88,14 @@ const Ligne = (() => {
       if (L.table[x.i]) return false;
       L.table[x.i] = 1; if (la) return false;
       E.table.push(x.d); E.table.sort((a, b) => (Number(new Date(b.quand)) || 0) - (Number(new Date(a.quand)) || 0)); E.table.length = Math.min(50, E.table.length); return true;
+    }
+    if (x.g === 'tableau') { // tableau partagé : la dernière version envoyée gagne, élément par élément
+      const k = E.tableau.findIndex(y => y.id === x.i), avant = L.tableau[x.i], m = x.s ? undefined : marque(x.d);
+      if (avant === m) return false;
+      const ici = k >= 0 ? marque(E.tableau[k]) : undefined, attend = ici !== avant; if (x.s) delete L.tableau[x.i]; else L.tableau[x.i] = m;
+      if (attend || ici === m) return false; // changé ici, pas encore envoyé
+      if (x.s) E.tableau.splice(k, 1); else if (k < 0) E.tableau.push(x.d); else E.tableau[k] = x.d;
+      return true;
     }
     if (x.g === 'repos') {
       const a = !!E.repos[x.i], attend = a !== !!L.repos?.[x.i]; L.repos = { ...(L.repos || {}), [x.i]: !x.s };
@@ -101,11 +123,17 @@ const Ligne = (() => {
     // Une annonce sortie de la liste des 50 n'est pas une annonce effacée.
     if (E.table.length < 50) Object.keys(L.table).filter(i => !t.has(i)).forEach(i => l.push({ g: 'table', i, s: true }));
     new Set([...Object.keys(E.repos), ...Object.keys(L.repos || {})]).forEach(i => { if (!!E.repos[i] !== !!L.repos?.[i]) l.push({ g: 'repos', i, ...(E.repos[i] ? { d: { pret: true } } : { s: true }) }); });
+    if (tableauPret) {
+      const la = new Set(); E.tableau.forEach(x => { la.add(x.id); if (L.tableau[x.id] !== marque(x)) l.push({ g: 'tableau', i: x.id, d: x }); });
+      Object.keys(L.tableau).filter(i => !la.has(i)).forEach(i => l.push({ g: 'tableau', i, s: true }));
+    }
     if (L.role === 'mj') {
       const b = new Set(); E.biblio.forEach(x => { b.add(x.id); if (L.biblio[x.id] !== marque(x)) l.push({ g: 'biblio', i: x.id, d: x }); });
       Object.keys(L.biblio).filter(i => !b.has(i)).forEach(i => l.push({ g: 'biblio', i, s: true }));
       const notes = new Set(); E.notes.forEach(x => { notes.add(x.id); if (!egal(x, L.notes[x.id]?.d)) l.push({ g: 'reglage', i: 'note:' + x.id, v: L.notes[x.id]?.v || 0, d: x }); });
       Object.keys(L.notes).filter(i => !notes.has(i)).forEach(i => l.push({ g: 'reglage', i: 'note:' + i, v: L.notes[i].v, s: true }));
+      const vues = new Set(); E.notes.filter(x => x.visible).forEach(x => { const d = publique(x); vues.add(x.id); if (L.montrees[x.id] !== somme(canon(d))) l.push({ g: 'biblio', i: 'note:' + x.id, d }); });
+      Object.keys(L.montrees).filter(i => !vues.has(i)).forEach(i => l.push({ g: 'biblio', i: 'note:' + i, s: true }));
       if (!egal([...(E.livres || [])].sort(), [...(L.livres?.d.l || [])].sort())) l.push({ g: 'reglage', i: 'livres', v: L.livres?.v || 0, d: { l: E.livres || [] } });
     }
     return l;
@@ -113,7 +141,7 @@ const Ligne = (() => {
   async function lire(info) {
     for (let suite = true; suite;) {
       const r = await demander('arda_lire', { code: L.code, depuis: L.depuis });
-      L.role = r.role; L.nom = r.nom; L.moi = r.moi;
+      L.role = r.role; L.nom = r.nom; L.moi = r.moi; if (tableauPret !== !!r.tableau) { tableauPret = !!r.tableau; info.change = true; }
       r.lignes.forEach(x => { if (recevoir(x, info.neufs)) info.change = true; });
       if (r.membres) membres = r.membres;
       L.depuis = r.fin; suite = r.suite;
@@ -129,7 +157,7 @@ const Ligne = (() => {
         const envois = new Map(lot.map(x => [x.g + x.i, x]));
         (await demander('arda_ecrire', { code: L.code, lignes: lot })).forEach(r => {
           const x = envois.get(r.g + r.i);
-          if (r.refus) { if (r.g === 'table') L.table[r.i] = 1; else if (r.g === 'repos') L.repos = { ...(L.repos || {}), [r.i]: !!D.etat.repos[r.i] }; else if (r.g === 'fiche') { delete L.fiches[r.i]; D.etat.persos = D.etat.persos.filter(p => p.id !== r.i); L.depuis = 0; } info.change = true; return; }
+          if (r.refus) { if (r.g === 'tableau') { delete L.tableau[r.i]; D.etat.tableau = D.etat.tableau.filter(y => y.id !== r.i); } else if (r.g === 'table') L.table[r.i] = 1; else if (r.g === 'repos') L.repos = { ...(L.repos || {}), [r.i]: !!D.etat.repos[r.i] }; else if (r.g === 'fiche') { delete L.fiches[r.i]; D.etat.persos = D.etat.persos.filter(p => p.id !== r.i); L.depuis = 0; } info.change = true; return; }
           if (r.conflit) {
             conflit = true;
             if (x.s && !r.s) (r.g === 'reglage' ? L.notes[r.i.slice(5)] : L.fiches[r.i]).v = r.v; // supprimée ici : la suppression est renvoyée
@@ -142,7 +170,9 @@ const Ligne = (() => {
             const p = D.etat.persos.find(y => y.id === r.i), d = r.d || x.d;
             L.fiches[r.i] = { v: r.v, d };
             if (r.d && p) { const t = D.copie(fusion(x.d, D.copie(p), { ...D.nouveauPerso(), ...r.d })); if (!egal(t, p)) { poser(p, t); info.change = info.corrige = true; } } // la table a refusé une partie
-          } else if (r.g === 'biblio') { if (r.s) delete L.biblio[r.i]; else L.biblio[r.i] = somme(canon(r.d || x.d)); }
+          } else if (r.g === 'biblio' && r.i.startsWith('note:')) { if (r.s) delete L.montrees[r.i.slice(5)]; else L.montrees[r.i.slice(5)] = somme(canon(x.d)); }
+          else if (r.g === 'biblio') { if (r.s) delete L.biblio[r.i]; else L.biblio[r.i] = somme(canon(r.d || x.d)); }
+          else if (r.g === 'tableau') { if (r.s) delete L.tableau[r.i]; else L.tableau[r.i] = somme(canon(x.d)); }
           else if (r.g === 'table') { if (r.s) delete L.table[r.i]; else L.table[r.i] = 1; }
           else if (r.g === 'repos') L.repos = { ...(L.repos || {}), [r.i]: !r.s };
           else if (r.g === 'reglage' && r.i === 'livres') L.livres = { v: r.v, d: x.d };
@@ -165,7 +195,7 @@ const Ligne = (() => {
     } catch (e) { etat = e.message === 'code_refuse' ? 'refuse' : 'attente'; if (info.change) D.garder(true); garder(); info.erreur = e; }
     finally {
       occupe = false; info.etat = avant !== etat; info.premier = false; rappel(info);
-      if (encore) { encore = false; synchro(); } else if (L.code && etat !== 'refuse') minuteur = setTimeout(synchro, document.hidden ? 20000 : etat === 'ok' ? 2500 : 6000);
+      if (encore) { encore = false; synchro(); } else if (L.code && etat !== 'refuse') minuteur = setTimeout(synchro, document.hidden ? 20000 : etat === 'ok' ? (vif ? 1000 : 2500) : 6000);
     }
   }
   let bientot = 0; const pousser = () => { if (L.code && pret) { clearTimeout(bientot); bientot = setTimeout(synchro, 250); } };
@@ -201,6 +231,6 @@ const Ligne = (() => {
     rappel = f; D.apres = pousser; synchro();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) synchro(); }); addEventListener('online', synchro);
   }
-  return { get relie() { return !!L.code; }, get joueur() { return !!L.code && L.role === 'joueur'; }, get mj() { return !!L.code && L.role === 'mj'; }, get etat() { return etat; }, get membres() { return membres; }, get essai() { return L.essai; },
+  return { get tableauPret() { return !L.code || tableauPret; }, set vif(v) { vif = v; }, get relie() { return !!L.code; }, get joueur() { return !!L.code && L.role === 'joueur'; }, get mj() { return !!L.code && L.role === 'mj'; }, get etat() { return etat; }, get membres() { return membres; }, get essai() { return L.essai; },
     demarrer, synchro, vider, script, rejoindre, quitter, donner, inviter: appel('arda_inviter'), couper: appel('arda_couper'), adresse, get publique() { return !!PUBLIQUE; }, fusion };
 })();

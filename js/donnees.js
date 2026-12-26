@@ -3,7 +3,7 @@ const Donnees = (() => {
   // « ?appareil=nom », sur le Mac seulement : un deuxième appareil pour essayer, sans toucher aux vraies données.
   const essai = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).get('appareil');
   const CLE = 'compagnon-arda.v1' + (essai ? '.' + essai : '');
-  const vide = () => ({ version: 1, persos: [], biblio: [], jets: [], table: [], compagnons: [], repos: {}, notes: [] });
+  const vide = () => ({ version: 1, persos: [], biblio: [], jets: [], table: [], compagnons: [], repos: {}, notes: [], tableau: [] });
   let etat = vide(), erreur = '';
   try { const t = localStorage.getItem(CLE); if (t) etat = { ...vide(), ...JSON.parse(t) }; }
   catch (e) { erreur = 'La sauvegarde de cet appareil est illisible. Une copie a été mise de côté.'; try { localStorage.setItem(CLE + '.illisible', localStorage.getItem(CLE)); } catch (x) { /* mémoire pleine */ } }
