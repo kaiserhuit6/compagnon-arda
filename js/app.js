@@ -36,7 +36,22 @@
   const btn = (a, t, c = '', v = '', x = '') => `<button class="btn ${c}" data-a="${a}" data-v="${h(v)}" ${x}>${t}</button>`;
   const fermer = '<button class="btn mini" data-a="fermer" aria-label="Fermer">✕</button>';
   const cadre = (titre, corps, pied) => `<section class="cadre">${titre ? `<h2 style="margin-bottom:9px">${titre}</h2>` : ''}<div>${corps}</div>${pied ? `<div class="pied">${pied}</div>` : ''}</section>`;
-  const image = (src, nom) => `<div class="portrait" ${src ? `style="background-image:url('${h(src)}')"` : ''}>${src ? '' : h((nom || '?')[0].toUpperCase())}</div>`;
+  /* Images des notes du MJ : le site ne porte que des fichiers chiffrés, la clé est dans la note (après le #), que les joueurs ne reçoivent pas. */
+  const claires = new Map();
+  const claire = src => {
+    if (!/\.bin#/.test(src || '')) return src || '';
+    if (!claires.has(src)) {
+      claires.set(src, '');
+      (async () => {
+        const [f, c] = src.split('#'), r = await fetch(f); if (!r.ok) throw new Error(f); const o = new Uint8Array(await r.arrayBuffer());
+        const k = await crypto.subtle.importKey('raw', Uint8Array.from(c.match(/../g), x => parseInt(x, 16)), 'AES-CBC', false, ['decrypt']);
+        const u = URL.createObjectURL(new Blob([await crypto.subtle.decrypt({ name: 'AES-CBC', iv: o.slice(0, 16) }, k, o.slice(16))], { type: 'image/jpeg' })); claires.set(src, u);
+        document.querySelectorAll('[data-scelle]').forEach(e => { if (e.dataset.scelle !== src) return; if (e.tagName === 'IMG') { e.src = u; e.hidden = false; } else e.style.backgroundImage = `url('${u}')`; });
+      })().catch(() => claires.delete(src)); // réessai au prochain affichage
+    }
+    return claires.get(src) || '';
+  };
+  const image = (src, nom) => { const u = claire(src); return `<div class="portrait" ${src && u !== src ? `data-scelle="${h(src)}"` : ''} ${u ? `style="background-image:url('${h(u)}')"` : ''}>${src ? '' : h((nom || '?')[0].toUpperCase())}</div>`; };
   const vignette = (o, genre) => `<img class="vignette" src="${h(Images.de(o, genre))}" alt="" loading="lazy" draggable="false">`;
   const GENRE = { sort: 'sort', capacite: 'capacite', sorts: 'sort', capacites: 'capacite' };
   const grande = o => `<img class="grande" src="${h(Images.de(o))}" alt="${h(o.nom)}">`;
@@ -517,7 +532,7 @@
     note(m) {
       const x = D.etat.notes.find(y => y.id === m.id); if (!x) return ['Note', '<p class="vide">Cette note n’existe plus.</p>'];
       const part = (titre, v) => v ? `<h3 class="partnote">${titre}</h3><div class="textenote">${texteNote(v)}</div>` : '';
-      return [h(x.titre), `${x.image ? `<img class="imagenote" src="${h(x.image)}" alt="" loading="lazy">` : ''}<p class="petit doux">${h(x.dossier)}${x.partage ? '. Page ouverte aux joueurs dans Roll20, sauf les notes du MJ.' : ''}</p>
+      return [h(x.titre), `${x.image ? `<img class="imagenote" data-scelle="${h(x.image)}" ${claire(x.image) ? `src="${h(claire(x.image))}"` : 'hidden'} alt="">` : ''}<p class="petit doux">${h(x.dossier)}${x.partage ? '. Page ouverte aux joueurs dans Roll20, sauf les notes du MJ.' : ''}</p>
         ${part('Texte', x.texte) + part('Notes du MJ', x.secret) + part('Fiche', x.fiche) || '<p class="vide">Pas de texte dans cette note.</p>'}<div class="rang enroule">${btn('editnote', 'Modifier', '', x.id)}${btn('supprimernote', 'Supprimer', 'r', x.id)}</div>`];
     },
     editnote(m) {
