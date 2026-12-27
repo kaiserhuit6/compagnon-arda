@@ -84,3 +84,4 @@ body:has(#jeu) #message{bottom:auto;top:120px}
 .j-outils input[type=range]{accent-color:#7d231d}
 @media(max-width:599px){.q-bas button{font-size:14px;padding:0 2px;line-height:1.1}.parch .j-outils .rang .btn{min-height:40px;padding:0 10px;font-size:14px}}
 @media(max-width:420px){.q-fixe button{padding:0 5px;font-size:15px}}
+.q-version{font:italic 14px var(--serif);opacity:.7;margin-left:4px}
