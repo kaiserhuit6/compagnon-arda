@@ -1,5 +1,6 @@
-/* Atlas du meneur : une carte est une note du dossier « Cartes », un repère est la rubrique « repere » d'une note ({carte, x, y, genre}, en %).
-   Ce fichier dessine et gère le zoom et les gestes. Rien de secret ici : cartes et repères sont dans les notes. */
+/* Atlas (meneur et joueurs) : une carte est une note du dossier « Cartes », un repère est la rubrique « repere » d'une note ({carte, x, y, genre}, en %).
+   Ce fichier dessine et gère le zoom et les gestes. Rien de secret ici : cartes et repères sont dans les notes.
+   Chez un joueur, il n'y a que les cartes et les lieux montrés, et rien ne se déplace (pas de « bouger »). */
 const Atlas = (() => {
   const DESSINS = { city: 'M3 20V10l4-3 4 3v10M11 20V7l5-4 5 4v13M2 20h20', fort: 'M4 20V6h3v3h3V6h4v3h3V6h3v14zM10 20v-5h4v5', forest: 'M12 21v-5M5 16h14L12 9zM7 10h10l-5-7z', cave: 'M3 20c0-9 4-15 9-15s9 6 9 15zM9 20c0-4 1-7 3-7s3 3 3 7', gate: 'M5 21V9a7 7 0 0 1 14 0v12M12 3v18M5 21h14', battle: 'M4 4l14 14M20 4L6 18M3 17l4 4M21 17l-4 4', humanoid: 'M12 4a3 3 0 1 0 .1 0M5 21c0-6 3-9 7-9s7 3 7 9', lieu: 'M12 21c-5-6-7-9-7-12a7 7 0 0 1 14 0c0 3-2 6-7 12zM12 7a2 2 0 1 0 .1 0' };
   const M = { z: 0, x: 0, y: 0, vise: null, tire: false }; let vieille = null, liens = {};
@@ -22,7 +23,7 @@ const Atlas = (() => {
       e.dataset.cote = o ? o[0] : ''; if (o) pris.push(o[1]);
     });
   }
-  const html = (carte, src, reperes, choisi) => { preparer(reperes); return `<div class="a-vue"><div class="a-carte" style="width:${M.z * 100}%"><img data-scelle="${h(carte.image)}" ${src ? `src="${h(src)}"` : 'hidden'} alt="Carte : ${h(carte.titre)}" draggable="false">${reperes.map(x => `<button class="a-rep ${x.id === choisi ? 'on' : ''}" style="left:${Number(x.repere.x) || 0}%;top:${Number(x.repere.y) || 0}%" data-a="repere" data-v="${h(x.id)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${DESSINS[x.repere.genre] || DESSINS.lieu}"/></svg><span>${h(x.titre)}</span></button>`).join('')}</div></div>`; };
+  const html = (carte, src, reperes, choisi, caches) => { preparer(reperes); return `<div class="a-vue"><div class="a-carte" style="width:${M.z * 100}%"><img data-scelle="${h(carte.image)}" ${src ? `src="${h(src)}"` : 'hidden'} alt="Carte : ${h(carte.titre)}" draggable="false">${reperes.map(x => `<button class="a-rep ${x.id === choisi ? 'on' : ''} ${caches && !x.visible ? 'a-cache' : ''}" style="left:${Number(x.repere.x) || 0}%;top:${Number(x.repere.y) || 0}%" data-a="repere" data-v="${h(x.id)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${DESSINS[x.repere.genre] || DESSINS.lieu}"/></svg><span>${h(x.titre)}</span></button>`).join('')}</div></div>`; };
   const centre = v => { const c = v.querySelector('.a-carte'); if (!c.offsetHeight) return; M.cx = (v.scrollLeft + v.clientWidth / 2) / c.offsetWidth * 100; M.cy = (v.scrollTop + v.clientHeight / 2) / c.offsetHeight * 100; };
   function retenir() { const v = document.querySelector('.a-vue'); vieille = v?.querySelector('img') || null; }
   function monter(v, l) {
@@ -33,7 +34,7 @@ const Atlas = (() => {
     v.addEventListener('scroll', () => centre(v), { passive: true });
     v.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); regler(M.z * Math.exp(-e.deltaY * .01)); }, { passive: false });
     let g = null; const point = e => { const b = c.getBoundingClientRect(), p = (a, d, t) => Math.round(Math.min(100, Math.max(0, (a - d) / t * 100)) * 10) / 10; return [p(e.clientX, b.left, b.width), p(e.clientY, b.top, b.height)]; };
-    v.addEventListener('pointerdown', e => { if (e.button) return; const r = e.target.closest('.a-rep'); if (!r && e.pointerType !== 'mouse') return; g = { r, x: e.clientX, y: e.clientY, l: v.scrollLeft, t: v.scrollTop, id: e.pointerId }; });
+    v.addEventListener('pointerdown', e => { if (e.button) return; const r = liens.bouger && e.target.closest('.a-rep'); if (!r && e.pointerType !== 'mouse') return; g = { r, x: e.clientX, y: e.clientY, l: v.scrollLeft, t: v.scrollTop, id: e.pointerId }; });
     v.addEventListener('pointermove', e => {
       if (!g || e.pointerId !== g.id) return; const dx = e.clientX - g.x, dy = e.clientY - g.y; if (!M.tire && Math.hypot(dx, dy) < 6) return;
       if (!M.tire) { M.tire = true; v.setPointerCapture(e.pointerId); v.classList.add('a-tire'); }

@@ -806,7 +806,7 @@
     const a = document.activeElement, cle = a?.dataset?.b ? `[data-r="${a.dataset.r}"][data-b="${a.dataset.b}"]` : a?.id ? '#' + a.id : a?.dataset?.a ? `[data-a="${a.dataset.a}"][data-v="${CSS.escape(a.dataset.v || '')}"]` : '';
     const sel = a && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
     const f = $('.feuille'), y = f?.scrollTop, memeModale = f?.dataset.t === ui.modale?.t, volet = $('.tiroir')?.scrollTop, ouverts = f ? [...f.querySelectorAll('details')].map(d => d.open) : [];
-    const V = { accueil: vueAccueil, perso: vueFiche, creer: vueCreation, biblio: vueBiblio, tableau: vueTableau, mj: E.mj, appareil: vueAccueil }; V.accueil = V.entree = E.entree;
+    const V = { accueil: vueAccueil, perso: vueFiche, creer: vueCreation, biblio: vueBiblio, tableau: vueTableau, mj: E.mj, appareil: vueAccueil, atlas: () => Ligne.joueur ? E.atlasJoueur() : E.entree() }; ui.vue = route().vue; V.accueil = V.entree = E.entree;
     const listeCapa = '.capas > .liste, .capas > .rangees', hautCapa = $(listeCapa)?.scrollTop;
     if (location.hash !== derniere) ui.range = '';
     bulle.hidden = true;
@@ -818,7 +818,7 @@
     } else if (route().vue === 'tableau' && Ligne.tableauPret && $('.vuetableau #tableau')) Tableau.rafraichir(); // jamais refait en entier : un trait peut être en cours
     else $('#app').innerHTML = (Ligne.joueur && ['biblio', 'mj'].includes(route().vue) ? E.entree : V[route().vue] || E.entree)();
     defiles.forEach(([k, y]) => { const e = y && document.querySelector(`[data-defile="${CSS.escape(k)}"]`); if (e) e.scrollTop = y; });
-    if ($('.a-vue')) Atlas.monter($('.a-vue'), { bouger: (id, x, y) => A.reperebouge(id, x, y), poser: (x, y) => A.reperepose(x, y), fini: dessiner });
+    if ($('.a-vue')) Atlas.monter($('.a-vue'), ecranMJ ? { bouger: (id, x, y) => A.reperebouge(id, x, y), poser: (x, y) => A.reperepose(x, y), fini: dessiner } : { fini: dessiner });
     if (surTableau && $('#tableau')) Tableau.monter($('#tableau'), { change: maj, texte: (x, genre) => ouvrir('tabtexte', { d: D.copie(x), genre, neuf: !D.etat.tableau.some(y => y.id === x.id) }) });
     if (ui.modale) { const [t, c] = F[ui.modale.t](ui.modale); $('#modale').innerHTML = `<div class="voile" data-a="voile"><section class="feuille" role="dialog" aria-modal="true" aria-label="${t}" data-t="${ui.modale.t}"><header><h2>${t}</h2>${fermer}</header>${c}</section></div>`; }
     else $('#modale').innerHTML = '';
@@ -969,10 +969,11 @@
     sortir() { Object.assign(ui, { entree: '', entreeM: {}, code: '', connu: false, mainid: '', q: '' }); aller('entree'); }, reglages: () => aller('appareil'), ecranmj: () => aller('mj'),
     centre(v) { ui.centre = v; ui.pan = 'centre'; dessiner(); }, pan(v) { if (['rencontre', 'carte', 'atlas'].includes(v)) return A.centre(v); ui.pan = v; dessiner(); },
     regarde(v) { ui.regarde = v; ui.centre = 'rencontre'; ui.pan = 'centre'; dessiner(); if (innerWidth <= 1080) $('.q-fiche')?.scrollIntoView({ block: 'start' }); },
-    /* Atlas : un repère est la rubrique « repere » d'une note, jamais envoyée aux joueurs. */
-    atlascarte(v) { ui.atlas = v; ui.aplacer = ''; Atlas.oublier(); dessiner(); }, atlaszoom(v) { Atlas.zoom(v); dessiner(); },
+    /* Atlas : un repère est la rubrique « repere » d'une note. Un joueur ne le reçoit que si la note et la carte sont montrées. */
+    voiratlas: () => aller('atlas'),
+    atlascarte(v) { ui.atlas = v; ui.aplacer = ''; if (Ligne.joueur) ui.mainid = ''; Atlas.oublier(); dessiner(); }, atlaszoom(v) { Atlas.zoom(v); dessiner(); },
     repere(v) { ui.mainid = v; ui.pan = 'main'; if (innerWidth > 1080) { ui.pan = 'centre'; D.etat.mainFerme = false; } dessiner(); if ($('.q-main')) $('.q-main').scrollTop = 0; },
-    voirrepere(v) { const x = D.etat.notes.find(y => y.id === v); ui.atlas = x.repere.carte; ui.centre = 'atlas'; ui.pan = 'centre'; Atlas.oublier(x.repere); dessiner(); },
+    voirrepere(v) { const x = D.etat.notes.find(y => y.id === v); ui.atlas = x.repere ? x.repere.carte : x.id; ui.centre = 'atlas'; ui.pan = 'centre'; Atlas.oublier(x.repere); if (Ligne.joueur) { ui.mainid = v; ui.connu = false; if (route().vue !== 'atlas') return aller('atlas'); } dessiner(); if (Ligne.joueur) scrollTo(0, 0); },
     reperebouge(id, x, y) { const e = D.etat.notes.find(z => z.id === id), avant = e.repere; e.repere = { ...avant, x, y }; maj(); Mouvements.noter(`${e.titre} : repère déplacé`, () => { e.repere = avant; return true; }); dire(`${e.titre} : repère déplacé`, true); },
     reperepose(x, y) { const e = D.etat.notes.find(z => z.id === ui.aplacer); if (!e) return; e.repere = { carte: ui.atlas, x, y, genre: 'lieu' }; ui.aplacer = ''; ui.mainid = e.id; maj(); dire(`${e.titre} : placé sur la carte`); },
     repereote(v) { const e = D.etat.notes.find(z => z.id === v), avant = e.repere; delete e.repere; maj(); Mouvements.noter(`${e.titre} : retiré de la carte`, () => { e.repere = avant; return true; }); dire(`${e.titre} : retiré de la carte`, true); },
@@ -1174,7 +1175,7 @@
     const neufs = D.etat.persos.filter(p => D.etat.repos[p.id] && !prets.has(p.id)); prets = new Set(Object.keys(D.etat.repos));
     if (Ligne.mj) { const inits = Rencontre.relever(); if (inits.length) { D.garder(); aRefaire = true; dire('Initiative : ' + inits.join(', ')); } }
     if (Ligne.mj && neufs.length) { if (ui.modale?.t === 'reposlong' && ui.modale.etape !== 2) ui.modale.prets = [...new Set([...ui.modale.prets, ...neufs.map(p => p.id)])]; dire(neufs.map(p => p.nom || 'Sans nom').join(', ') + (neufs.length > 1 ? ' : prêts à dormir' : ' : prêt à dormir')); }
-    if (Ligne.joueur && info.neufs.length) dire([['Reçu : ', info.neufs.filter(x => x.nom).map(x => x.nom)], ['Note du MJ, à lire dans « Ce que je connais » : ', info.neufs.filter(x => x.note).map(x => x.note)]].filter(([, l]) => l.length).map(([t, l]) => t + l.join(', ')).join('. '));
+    if (Ligne.joueur && info.neufs.length) dire([['Reçu : ', info.neufs.filter(x => x.nom).map(x => x.nom)], ['Note du MJ, à lire dans « Ce que je connais » : ', info.neufs.filter(x => x.note && !x.lieu).map(x => x.note)], ['Sur l’atlas : ', info.neufs.filter(x => x.lieu).map(x => x.note)]].filter(([, l]) => l.length).map(([t, l]) => t + l.join(', ')).join('. '));
     else if (info.corrige && Ligne.joueur) dire('Seul le MJ peut ajouter ou modifier un objet.');
     else if (info.etat && Ligne.etat !== 'ok' && Ligne.relie) dire(ETATS_LIGNE[Ligne.etat]);
   }
@@ -1311,7 +1312,7 @@
   // « Nouveau » disparaît quand on quitte la rubrique où l'élément a été vu.
   enRoute(); let vue = route();
   addEventListener('hashchange', () => {
-    enRoute(); if (route().vue !== 'perso' || route().id !== vue.id) { ui.connu = false; ui.mainid = ''; }
+    enRoute(); if (route().vue !== 'atlas' && (route().vue !== 'perso' || route().id !== vue.id)) { ui.connu = false; ui.mainid = ''; }
     const p = vue.vue === 'perso' && D.etat.persos.find(x => x.id === vue.id);
     if (p) (RUBRIQUE[vue.sous || 'principal'] || []).forEach(k => p[k].forEach(x => delete x.nouveau));
     if (p) D.garder(); vue = route(); lacher(false); ui.modale = null; dessiner(); lienOuvert();

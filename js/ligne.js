@@ -43,7 +43,9 @@ const Ligne = (() => {
   const marque = b => { let s = sommes.get(b); if (!s) sommes.set(b, s = somme(canon(b))); return s; };
 
   // Ce que les joueurs reçoivent d'une note montrée. Ni les notes du MJ, ni la fiche de combat. Toute rubrique ajoutée ici devient publique.
-  const publique = x => ({ type: 'note', id: x.id, titre: x.titre || '', dossier: x.dossier || '', image: x.image || '', texte: x.texte || '' });
+  const publique = x => ({ type: 'note', id: x.id, titre: x.titre || '', dossier: x.dossier || '', image: x.image || '', texte: x.texte || '', ...repereDe(x) });
+  // Le repère d'un lieu ne part que si la note ET sa carte sont montrées.
+  const repereDe = x => { const r = x.repere; return r && D.etat.notes.some(c => c.id === r.carte && c.visible) ? { repere: { carte: r.carte, x: r.x, y: r.y, genre: r.genre || 'lieu' } } : {}; };
 
   /* Échanges */
   async function demander(nom, corps) {
@@ -84,7 +86,7 @@ const Ligne = (() => {
       if (L.role === 'mj') return false; // le MJ a déjà l'original
       if (x.s) { if (k >= 0) E.notes.splice(k, 1); return k >= 0; }
       if (k < 0) E.notes.push(x.d); else E.notes[k] = x.d;
-      if (neuve) neufs.push({ note: x.d.titre }); return true;
+      if (neuve) neufs.push({ note: x.d.titre, lieu: !!x.d.repere || x.d.dossier === 'Cartes' }); return true;
     }
     if (x.g === 'biblio') {
       const k = E.biblio.findIndex(y => y.id === x.i);
