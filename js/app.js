@@ -3,7 +3,7 @@
   const R = Regles, D = Donnees, n = R.n, S = R.signe;
   const $ = s => document.querySelector(s);
   const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const ui = { modale: null, mode: '', nb: 1, bonus: 0, filtre: 'objet', cherche: '', cat: '', rar: '', niv: '', classe: '', page: 1, tri: '', volet: 'persos', cherchenote: '', cherchebete: '', fp: '', deplies: new Set(), ouverts: new Set(), nivs: {}, lances: {}, jet: null };
+  const ui = { modale: null, mode: '', nb: 1, bonus: 0, filtre: 'objet', cherche: '', cat: '', rar: '', niv: '', classe: '', page: 1, tri: '', volet: 'persos', cherchenote: '', cherchebete: '', fp: '', deplies: new Set(), ouverts: new Set(), nivs: {}, lances: {}, jet: null, entree: '', entreeM: {}, code: '', centre: 'rencontre', pan: 'centre', regarde: '', q: '', genre: 'tout', mainid: '', connu: false, moi: '' };
   const TYPES = { objet: 'Objets', sort: 'Sorts', capacite: 'Capacités', race: 'Races', classe: 'Classes', historique: 'Historiques' };
   const UN = { objet: 'un objet', sort: 'un sort', race: 'une race', classe: 'une classe', historique: 'un historique', capacite: 'une capacité' };
   const CATS = [['arme', 'Armes'], ['armure', 'Armures'], ['bouclier', 'Boucliers'], ['bijou', 'Bijoux'], ['vetement', 'Vêtements'], ['consommable', 'Consommables'], ['nourriture', 'Nourriture'], ['objet', 'Objets']];
@@ -64,20 +64,21 @@
   /* ---------- Accueil ---------- */
   function vueAccueil() {
     const l = D.etat.persos.map(p => { const c = R.calculer(p); return `<button class="ligne" data-a="ouvrir" data-v="${p.id}">${image(p.portrait, p.nom)}<span class="g"><span class="nom" style="font:700 22px var(--serif)">${h(p.nom || 'Sans nom')}</span><br><span class="doux">${h([p.race?.nom, titreClasses(p)].filter(Boolean).join(', ') || 'Fiche à compléter')}</span><br><span class="petit">PV ${n(p.pv)}/${c.pvMax.total} · CA ${c.ca.total} · Niveau ${c.niveau}</span></span></button>`; }).join('');
-    return `<header class="barre"><h1>Compagnon Arda</h1></header><main class="page">
+    return `<header class="barre">${btn(Ligne.relie ? 'accueil' : 'sortir', '‹', 'mini', '', 'aria-label="Retour"')}<h1>Réglages</h1></header><main class="page">
+      ${Ligne.joueur ? '' : `<div>${btn('ecranmj', 'Ouvrir l’écran du meneur', 'v')}</div>`}
       <div class="rang"><h2 class="g">Personnages</h2>${btn('nouveau', 'Nouveau personnage', 'v')}</div>
       <div class="liste">${l || '<div class="cadre"><p class="vide">Aucun personnage pour l’instant.</p></div>'}</div>
       ${cadre('Tableau d’aventure', `<p class="doux" style="margin-bottom:10px">La carte de la région, vos notes et vos quêtes. Tout le monde écrit et dessine dessus.</p>${btn('tableau', 'Ouvrir le tableau', 'v')}`)}
-      ${notesJoueur()}${cadreTable()}${Ligne.joueur ? '' : cadre('Côté MJ', `<p class="doux" style="margin-bottom:10px">Notes de campagne, bibliothèque, dons aux personnages, objets repris ou échangés. ${D.etat.biblio.length} élément${D.etat.biblio.length > 1 ? 's' : ''}.</p>${btn('biblio', 'Ouvrir le côté MJ', 'v')}`)}
+      ${notesJoueur()}${cadreTable()}${Ligne.joueur ? '' : cadre('Côté MJ', `<p class="doux" style="margin-bottom:10px">Notes de campagne, bibliothèque, dons aux personnages, objets repris ou échangés. ${D.etat.biblio.length} élément${D.etat.biblio.length > 1 ? 's' : ''}.</p>${btn('biblio', 'Préparer')}`)}
       ${cadre('Sauvegarde', `<p class="doux" style="margin-bottom:10px">${Ligne.relie ? 'Les fiches sont sur cet appareil et sur la table en ligne.' : 'Les fiches sont enregistrées sur cet appareil uniquement.'} Exporte un fichier pour les garder à l’abri.</p><div class="rang enroule">${btn('exporter', 'Exporter')}${Ligne.relie ? '' : btn('importer', 'Importer')}</div>`)}
     </main>`;
   }
   const vueTableau = () => `<div class="vuetableau"><header class="barre">${btn('accueil', '‹', 'mini', '', 'aria-label="Retour"')}<h1>Tableau d’aventure</h1>${Ligne.joueur ? '' : btn('tabvide', 'Tout effacer')}</header>${Ligne.tableauPret ? '<main id="tableau"></main>' : `<main class="page"><p class="vide">${Ligne.mj ? 'La base en ligne ne connaît pas encore le tableau : le script de mise à jour doit être lancé dans Supabase.' : Ligne.etat === 'ok' ? 'Le tableau n’est pas encore ouvert par le MJ.' : ETATS_LIGNE[Ligne.etat]}</p></main>`}</div>`;
-  const ETATS_LIGNE = { ok: 'Relié, tout est à jour.', attente: 'Table injoignable pour le moment. Tes changements partiront tout seuls.', refuse: 'Ce lien ne marche plus. Demande un nouveau lien au MJ.', '': 'Connexion en cours.' };
+  const ETATS_LIGNE = { ok: 'Relié, tout est à jour.', attente: 'Table injoignable pour le moment. Tes changements partiront tout seuls.', refuse: 'Ton accès ne marche plus. Demande un nouveau code au MJ.', '': 'Connexion en cours.' };
   function cadreTable() {
     const p = t => `<p class="doux" style="margin-bottom:10px">${t}</p>`;
-    if (!Ligne.relie) return cadre('Table en ligne', p('Relie les appareils : le MJ voit toutes les fiches, et chaque joueur a la sienne sur son téléphone.') + `<div class="rang enroule">${btn('lien', 'J’ai un lien', 'v')}${btn('relier', 'Je suis le MJ')}</div>`);
-    return cadre('Table en ligne', p(ETATS_LIGNE[Ligne.etat]) + `<div class="rang enroule">${Ligne.mj ? btn('joueurs', 'Joueurs et liens', 'v') : ''}${Ligne.joueur && Ligne.etat === 'refuse' ? btn('lien', 'J’ai un nouveau lien', 'v') : ''}${btn('quitter', 'Quitter la table')}</div>`);
+    if (!Ligne.relie) return cadre('Table en ligne', p('Relie les appareils : le MJ voit toutes les fiches, et chaque joueur a la sienne sur son téléphone.') + `<div class="rang enroule">${btn('lien', 'J’ai un code ou un lien', 'v')}${btn('relier', 'Je suis le MJ')}</div>`);
+    return cadre('Table en ligne', p(ETATS_LIGNE[Ligne.etat]) + `<div class="rang enroule">${Ligne.mj ? btn('joueurs', 'Joueurs et codes', 'v') : ''}${Ligne.joueur && Ligne.etat === 'refuse' ? btn('lien', 'J’ai un nouveau code', 'v') : ''}${btn('quitter', 'Quitter la table')}</div>`);
   }
 
   /* ---------- Fiche ---------- */
@@ -225,7 +226,7 @@
   const heure = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   const lignesTable = nb => D.etat.table.slice(0, nb).map(a => depli('t|' + a.id, { titre: `${a.perso} : ${a.titre}`, sous: h([heure(a.quand), a.sous].filter(Boolean).join(' · ')), corps: () => `<p class="nb">${h(a.texte) || 'Pas de description.'}</p>` })).join('');
   function blocBio(p) {
-    return [cadre('', `<div class="grandportrait">${image(p.portrait, p.nom)}${btn('portrait', p.portrait ? 'Changer le portrait' : 'Ajouter un portrait', 'v')}</div>`, 'Apparence'), cadre('', champ('p', 'notes', 'Histoire et notes personnelles', { long: 1 }), 'Biographie') + blocTraits(p)];
+    return [cadre('', `<div class="grandportrait">${image(p.portrait, p.nom)}${btn('portrait', p.portrait ? 'Changer le portrait' : 'Ajouter un portrait', 'v')}${Ligne.joueur ? `<span class="q-etroit">${btn('modifier', 'Modifier ma fiche')}</span>` : ''}</div>`, 'Apparence'), cadre('', champ('p', 'notes', 'Histoire et notes personnelles', { long: 1 }), 'Biographie') + blocTraits(p)];
   }
   const PAGES = [['principal', 'Personnage'], ['inventaire', 'Inventaire'], ['sorts', 'Sorts'], ['bio', 'Bio']];
   // Grandes illustrations fournies par le MJ ; un portrait changé à la main reste prioritaire.
@@ -289,7 +290,8 @@
   function vueFiche() {
     const p = perso(); if (!p) return introuvable();
     const c = R.calculer(p), o = PAGES.some(x => x[0] === route().sous) ? route().sous : 'principal', large = innerWidth >= 1100, effets = R.pouvoirs(p).length ? blocEffets(p) : '';
-    const barre = `<header class="barre">${btn('accueil', '‹', 'mini', '', 'aria-label="Retour aux personnages"')}<h1>${h(p.nom || 'Sans nom')}</h1>${btn('modifier', 'Modifier')}${btn('des', 'Dés', 'v')}</header>`;
+    if (Ligne.joueur) ui.moi = p.id;
+    const barre = Ligne.joueur ? E.barreJoueur(p) : `<header class="barre">${btn('accueil', '‹', 'mini', '', 'aria-label="Retour"')}<h1>${h(p.nom || 'Sans nom')}</h1>${btn('modifier', 'Modifier')}${btn('des', 'Dés', 'v')}</header>`;
     const onglets = `<nav class="onglets">${PAGES.map(([k, t]) => `<button class="${k === o ? 'on' : ''}" data-a="onglet" data-v="${k}" ${k === o ? 'aria-current="page"' : ''}>${t}${(RUBRIQUE[k] || []).some(r => p[r].some(x => x.nouveau)) ? '<i class="point" role="img" aria-label="nouveau"></i>' : ''}</button>`).join('')}</nav>`;
     const col = l => l.map(x => `<div class="colonne">${x}</div>`).join('');
     const corps = {
@@ -297,7 +299,8 @@
       inventaire: () => tete(p, c) + blocMannequin(p) + col([blocSac(p, c), effets + (compteursCeinture(p) ? cadre('', `<div class="compteurs">${compteursCeinture(p)}</div>`, 'À la ceinture') : '')]),
       bio: () => col(blocBio(p)), sorts: () => tete(p, c) + col([blocSorts(p, c)]),
     };
-    return `${large ? `<div class="haut">${barre}${onglets}</div>` : barre}<main class="page fiche p-${o} ${large ? 'large' : ''}">${corps[o]()}</main>${large ? '' : onglets}`;
+    const fiche = `${large ? `<div class="haut">${barre}${onglets}</div>` : barre}<main class="page fiche p-${o} ${large ? 'large' : ''}">${corps[o]()}</main>${large ? '' : onglets}`;
+    return Ligne.joueur ? E.avecConnu(p, fiche) : fiche;
   }
   const introuvable = () => `<header class="barre">${btn('accueil', '‹', 'mini')}<h1>Fiche introuvable</h1></header>`;
 
@@ -517,7 +520,7 @@
   }
   function vueBiblio() {
     const large = innerWidth >= 900, d = Mouvements.dernier, ferme = D.etat.tiroirFerme;
-    return `<header class="barre">${btn('accueil', '‹', 'mini', '', 'aria-label="Retour"')}<h1>Côté MJ</h1>${btn('annuler', 'Annuler', '', '', d ? `title="${h(d)}"` : 'disabled')}${btn('edit', 'Créer', 'v')}</header>
+    return `<header class="barre">${btn('accueil', '‹', 'mini', '', 'aria-label="Retour"')}<h1>Préparer</h1>${btn('annuler', 'Annuler', '', '', d ? `title="${h(d)}"` : 'disabled')}${btn('edit', 'Créer', 'v')}</header>
       ${large ? `<main class="page mj ${ferme ? 'ferme' : ''}"><div class="centre">${choixVolet(VOLETS)}${(VOLETS.find(v => v[0] === ui.volet) || VOLETS[0])[2]()}</div>${ferme ? '<button class="languette" data-a="tiroir" aria-expanded="false"><span>‹ Bibliothèque</span></button>' : voletBiblio()}</main>` : `<main class="page">${choixVolet([...VOLETS, ['biblio', 'Bibliothèque']])}${ui.volet === 'biblio' ? voletBiblio() : (VOLETS.find(v => v[0] === ui.volet) || VOLETS[0])[2]()}</main>`}`;
   }
   function lignesPouvoirs(d) {
@@ -636,7 +639,7 @@
       return ['Repos long', `<p>Dis que ${h(p?.nom || 'ton personnage')} est prêt à dormir. Quand tout le monde l’est, le MJ partage les provisions et termine le repos.</p>
         <div class="liste">${tous().map(q => `<div class="ligne">${image(q.portrait, q.nom)}<b class="g">${h(q.nom || 'Sans nom')}</b><span class="${D.etat.repos[q.id] ? '' : 'doux'}">${D.etat.repos[q.id] ? 'Prêt' : 'Pas prêt'}</span></div>`).join('')}</div><div>${btn('dors', on ? 'Finalement, pas prêt' : 'Je suis prêt', on ? '' : 'v')}</div>`];
     },
-    lien() { return ['Rejoindre une table', `<p>Colle le lien que le MJ t’a envoyé.</p><label class="champ"><span>Lien</span><input id="lien" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…"></label><div class="rang fin">${btn('lireLien', 'Continuer', 'v')}</div>`]; },
+    lien() { return ['Rejoindre une table', `<p>Écris le code que le MJ t’a donné, ou colle son lien.</p><label class="champ"><span>Code ou lien</span><input id="lien" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="K7MP-X2QD"></label><div class="rang fin">${btn('lireLien', 'Continuer', 'v')}</div>`]; },
     rejoindre(m) {
       return ['Rejoindre la table', `<p>Cet appareil va recevoir ${D.etat.persos.length ? 'les fiches de la table. Celles qui sont ici seront mises de côté.' : 'ta fiche.'}</p>${m.erreur ? `<p class="baisse">${h(m.erreur)}</p>` : ''}<div class="rang fin">${btn('fermer', 'Annuler')}${btn('rejoins', m.attente ? 'Un instant…' : 'Rejoindre', 'v', '', m.attente ? 'disabled' : '')}</div>`];
     },
@@ -647,12 +650,13 @@
         <h3>3. Vérifie</h3><p class="petit doux">Tes fiches et ta bibliothèque partent alors sur la table.</p><div>${btn('verifier', m.attente ? 'Envoi en cours…' : 'Vérifier', 'v', '', m.attente ? 'disabled' : '')}</div>${m.erreur ? `<p class="baisse">${h(m.erreur)}</p>` : ''}`];
     },
     joueurs(m) {
-      const la = x => x.vu && Date.now() - new Date(x.vu) < 90000, qui = id => Ligne.membres.find(x => (x.fiches || []).includes(id)), sans = Ligne.membres.filter(x => !(x.fiches || []).some(i => D.etat.persos.some(p => p.id === i)));
-      const etat = x => !x ? 'Pas encore de lien' : !x.vu ? 'Lien créé, pas encore ouvert' : la(x) ? 'En ligne' : 'Vu le ' + new Date(x.vu).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-      const ligne = (nom, x, img, v) => `<div class="ligne">${img}<span class="g"><b>${h(nom)}</b><br><span class="petit doux">${etat(x)}</span></span>${v ? btn('invite', x ? 'Nouveau lien' : 'Créer le lien', 'v', v) : ''}${x ? btn('coupe', 'Couper', '', x.id, `aria-label="Couper l’accès de ${h(nom)}"`) : ''}</div>`;
-      return ['Joueurs et liens', `${m.lien ? `<div class="bloc"><b>${h(m.pour)}</b><p class="petit doux">${m.mj ? 'Ce lien donne tous tes droits de MJ, notes secrètes comprises. Garde-le pour tes appareils.' : 'Envoie ce lien à ce joueur seulement. Il ne sera plus affiché ensuite.'}</p><p class="petit" style="overflow-wrap:anywhere;user-select:all">${h(m.lien)}</p>${Ligne.publique ? '' : '<p class="petit doux">Pour l’instant, il marche sur le même Wi-Fi que ce Mac, avec l’app lancée.</p>'}<div>${btn('copielien', m.copie ? 'Copié' : 'Copier le lien', 'v')}</div></div>` : ''}
-        ${m.erreur ? `<p class="baisse">${h(m.erreur)}</p>` : ''}<div class="liste">${D.etat.persos.map(p => ligne(p.nom || 'Sans nom', qui(p.id), image(p.portrait, p.nom), p.id)).join('')}${sans.map(x => ligne(x.nom || 'Nouveau joueur', x, '', '')).join('')}</div>
-        <div class="rang enroule">${btn('invite', 'Lien pour un nouveau joueur', '', '+')}${btn('invite', 'Lien pour un autre appareil à moi', '', 'mj')}</div>`];
+      const la = x => x.vu && Date.now() - new Date(x.vu) < 90000, P = D.etat.persos, siens = x => P.filter(p => (x.fiches || []).includes(p.id)), libres = P.filter(p => !Ligne.membres.some(x => (x.fiches || []).includes(p.id)));
+      const etat = x => !x.vu ? 'Pas encore venu' : la(x) ? 'En ligne' : 'Vu le ' + new Date(x.vu).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+      const joueur = x => { const l = siens(x), nom = l.map(p => p.nom || 'Sans nom').join(' et ') || x.nom || 'Nouveau joueur'; return `<div class="bloc"><div class="rang">${l[0] ? image(l[0].portrait, l[0].nom) : ''}<span class="g"><b>${h(nom)}</b><br><span class="petit doux">${etat(x)}</span></span></div><div class="puces" role="group" aria-label="Personnages de ce joueur">${P.map(p => { const on = l.includes(p); return `<button class="puce ${on ? 'on' : ''}" data-a="lierperso" data-v="${x.id}|${p.id}" aria-pressed="${on}">${h(p.nom || 'Sans nom')}</button>`; }).join('')}</div><div class="rang enroule">${btn('codejoueur', 'Nouveau code', 'v', 'm|' + x.id, `aria-label="Nouveau code : ${h(nom)}"`)}${btn('coupe', 'Couper', '', x.id, `aria-label="Couper l’accès de ${h(nom)}"`)}</div></div>`; };
+      const donne = m.lien ? `<div class="bloc"><b>${h(m.pour)}</b>${m.code ? `<p style="font:400 34px var(--serif);letter-spacing:.1em;user-select:all">${h(lisible(m.code))}</p>` : '<p class="petit doux">Les codes courts ne sont pas encore activés dans la base. En attendant, voici un lien.</p>'}<p class="petit doux">${m.mj ? 'Il donne tous tes droits de MJ, notes secrètes comprises. Garde-le pour tes appareils.' : 'Donne-le à ce joueur seulement.' + (m.code ? ' Son ancien code ne marche plus.' : '')} Note-le : il ne sera plus affiché ensuite.</p>${m.code ? '' : `<p class="petit" style="overflow-wrap:anywhere;user-select:all">${h(m.lien)}</p>`}<div>${btn('copielien', m.copie ? 'Copié' : m.code ? 'Copier le message' : 'Copier le lien', 'v')}</div></div>` : '';
+      return ['Joueurs et codes', `${donne}${m.erreur ? `<p class="baisse">${h(m.erreur)}</p>` : ''}${Ligne.membres.length ? '<p class="petit doux">Un joueur peut avoir plusieurs personnages : touche leurs noms pour les relier.</p>' : ''}${Ligne.membres.map(joueur).join('')}
+        ${libres.length ? `<h3>Sans joueur</h3><div class="liste">${libres.map(p => `<div class="ligne">${image(p.portrait, p.nom)}<b class="g">${h(p.nom || 'Sans nom')}</b>${btn('codejoueur', 'Créer le code', 'v', 'p|' + p.id, `aria-label="Créer le code : ${h(p.nom || 'Sans nom')}"`)}</div>`).join('')}</div>` : ''}
+        <div class="rang enroule">${btn('codejoueur', 'Code pour un nouveau joueur', '', 'n|')}${btn('codejoueur', 'Mon code de meneur', '', 'mj|')}</div>`];
     },
     reposlong(m) {
       const tous = D.etat.persos, l = tous.filter(p => m.prets.includes(p.id)), nomDe = p => h(p.nom || 'Sans nom');
@@ -789,18 +793,27 @@
     e.preventDefault(); const l = t.closest('[data-id]'), x = haut ? l.previousElementSibling : l.nextElementSibling; if (!x) return;
     haut ? x.before(l) : x.after(l); const id = l.dataset.id; gardeOrdre(l.parentElement.dataset.range); document.querySelector(`[data-id="${CSS.escape(id)}"] .tire`)?.focus();
   });
+  const E = Ecrans({ D, R, h, n, S, ui, btn, image, claire, texteNote, titreClasses, etatsDe, nivSort, combat, route, resume });
+  // Où arrive chacun : le meneur sur son écran, le joueur sur sa fiche.
+  const chezSoi = () => Ligne.mj ? 'mj' : Ligne.joueur && Ligne.etat !== 'refuse' && D.etat.persos.length === 1 ? 'perso/' + D.etat.persos[0].id : 'entree';
+  const enRoute = () => { if (route().vue !== 'accueil') return; const a = Ligne.relie ? chezSoi() : 'entree'; if (a !== 'entree') history.replaceState(null, '', '#/' + a); };
   let derniere = '';
   function dessiner() {
     const a = document.activeElement, cle = a?.dataset?.b ? `[data-r="${a.dataset.r}"][data-b="${a.dataset.b}"]` : a?.id ? '#' + a.id : a?.dataset?.a ? `[data-a="${a.dataset.a}"][data-v="${CSS.escape(a.dataset.v || '')}"]` : '';
     const sel = a && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
     const f = $('.feuille'), y = f?.scrollTop, memeModale = f?.dataset.t === ui.modale?.t, volet = $('.tiroir')?.scrollTop, ouverts = f ? [...f.querySelectorAll('details')].map(d => d.open) : [];
-    const V = { accueil: vueAccueil, perso: vueFiche, creer: vueCreation, biblio: vueBiblio, tableau: vueTableau };
+    const V = { accueil: vueAccueil, perso: vueFiche, creer: vueCreation, biblio: vueBiblio, tableau: vueTableau, mj: E.mj, appareil: vueAccueil }; V.accueil = V.entree = E.entree;
     const listeCapa = '.capas > .liste, .capas > .rangees', hautCapa = $(listeCapa)?.scrollTop;
     if (location.hash !== derniere) ui.range = '';
     bulle.hidden = true;
-    const surTableau = route().vue === 'tableau'; Ligne.vif = surTableau;
-    if (surTableau && Ligne.tableauPret && $('#tableau')) Tableau.rafraichir(); // jamais refait en entier : un trait peut être en cours
-    else $('#app').innerHTML = (Ligne.joueur && route().vue === 'biblio' ? vueAccueil : V[route().vue] || vueAccueil)();
+    const ecranMJ = route().vue === 'mj' && !Ligne.joueur, defiles = [...document.querySelectorAll('[data-defile]')].map(e => [e.dataset.defile, e.scrollTop]);
+    document.body.classList.toggle('ecranmj', ecranMJ); document.body.classList.toggle('q-docke', Ligne.joueur && route().vue === 'perso' && !D.etat.connuFerme);
+    const surTableau = route().vue === 'tableau' || ecranMJ && ui.centre === 'carte'; Ligne.vif = surTableau;
+    if (ecranMJ && surTableau && $('.q-mj #tableau')) { // la carte reste en place, tout ce qui l'entoure est refait
+      const t = document.createElement('div'); t.innerHTML = E.mj(); ['.q-barre', '.q-groupe', '.q-main', '.q-journal', '.q-bas'].forEach(k => $(k).replaceWith(t.querySelector(k))); ['.q-plan', '.q-centre'].forEach(k => { $(k).className = t.querySelector(k).className; }); Tableau.rafraichir();
+    } else if (route().vue === 'tableau' && Ligne.tableauPret && $('.vuetableau #tableau')) Tableau.rafraichir(); // jamais refait en entier : un trait peut être en cours
+    else $('#app').innerHTML = (Ligne.joueur && ['biblio', 'mj'].includes(route().vue) ? E.entree : V[route().vue] || E.entree)();
+    defiles.forEach(([k, y]) => { const e = y && document.querySelector(`[data-defile="${CSS.escape(k)}"]`); if (e) e.scrollTop = y; });
     if (surTableau && $('#tableau')) Tableau.monter($('#tableau'), { change: maj, texte: (x, genre) => ouvrir('tabtexte', { d: D.copie(x), genre, neuf: !D.etat.tableau.some(y => y.id === x.id) }) });
     if (ui.modale) { const [t, c] = F[ui.modale.t](ui.modale); $('#modale').innerHTML = `<div class="voile" data-a="voile"><section class="feuille" role="dialog" aria-modal="true" aria-label="${t}" data-t="${ui.modale.t}"><header><h2>${t}</h2>${fermer}</header>${c}</section></div>`; }
     else $('#modale').innerHTML = '';
@@ -841,8 +854,9 @@
     const b = r.bonus ? ` ${S(r.bonus).replace(/(.)/, '$1 ')}` : '';
     const detail = r.garde !== undefined && r.des.length === 2 && nb === 1 ? `d20 : ${r.des.join(' et ')}, garde ${r.garde}${b}` : `${nb > 1 ? nb : ''}d${faces} : ${r.des.join(' + ')}${b}`;
     const paire = nb === 1 && r.des.length === 2;
-    ui.jet = { nom, faces, des: r.des, seul: nb === 1, garde: paire ? r.garde : undefined, total: r.total, detail: detail + (faces === 20 && nb === 1 ? r.garde === 20 ? ' · 20 naturel' : r.garde === 1 ? ' · 1 naturel' : '' : '') };
+    ui.jet = { quand: Date.now(), nom, faces, des: r.des, seul: nb === 1, garde: paire ? r.garde : undefined, total: r.total, detail: detail + (faces === 20 && nb === 1 ? r.garde === 20 ? ' · 20 naturel' : r.garde === 1 ? ' · 1 naturel' : '' : '') };
     D.etat.jets.unshift(ui.jet); D.etat.jets.length = Math.min(10, D.etat.jets.length); D.garder();
+    if ($('.q-journal')) $('.q-journal').innerHTML = E.journal();
     if (suite) carteJet(suite);
   }
   const VIERGE = { pouvoir: { nom: '', texte: '', sorts: [{ nom: '' }] }, effet: { cible: '', val: 1, condition: '' }, maitrise: { type: 'Langue', nom: '' }, capacite: { nom: '', niveau: 1, texte: '', effets: [] }, sousClasse: { nom: '' }, compteur: { nom: '', val: 1, max: 1, recharge: 'long' }, comp: { nom: '', carac: 'for', maitrise: 1 } };
@@ -941,7 +955,18 @@
       ui.ouverts.add('notes|' + d.dossier); ui.modale = { t: 'note', id: d.id }; dire('Note enregistrée'); maj();
     },
     supprimernote(v) { const x = D.etat.notes.find(y => y.id === v); demander('Supprimer cette note ?', `${x.titre} disparaît de tes notes de campagne.`, 'Supprimer', () => { D.etat.notes = D.etat.notes.filter(y => y.id !== v); const texte = `${x.titre} : note supprimée`; Mouvements.noter(texte, () => { D.etat.notes.push({ ...x, id: D.id() }); return true; }); geste({ ok: true, texte }); }); },
-    accueil: () => aller(''), biblio: () => aller('biblio'), ouvrir: v => aller('perso/' + v), onglet: v => location.replace('#/perso/' + route().id + '/' + v),
+    accueil() { const l = D.etat.persos; aller(Ligne.mj ? 'mj' : !Ligne.joueur ? 'appareil' : route().vue !== 'perso' && l.length ? 'perso/' + (l.find(p => p.id === ui.moi) || l[0]).id : 'entree'); },
+    entree(v) {
+      const moi = Ligne.mj ? 'mj' : Ligne.joueur ? 'joueur' : ''; Object.assign(ui, { entree: v, entreeM: {}, code: '' });
+      if (v === moi && Ligne.etat !== 'refuse' && chezSoi() !== 'entree') return aller(chezSoi());
+      dessiner(); $('#code')?.focus();
+    },
+    sortir() { Object.assign(ui, { entree: '', entreeM: {}, code: '', connu: false, mainid: '', q: '' }); aller('entree'); }, reglages: () => aller('appareil'), ecranmj: () => aller('mj'),
+    centre(v) { ui.centre = v; ui.pan = 'centre'; dessiner(); }, pan(v) { if (v === 'rencontre' || v === 'carte') return A.centre(v); ui.pan = v; dessiner(); },
+    regarde(v) { ui.regarde = v; ui.centre = 'rencontre'; ui.pan = 'centre'; dessiner(); if (innerWidth <= 1080) $('.q-fiche')?.scrollIntoView({ block: 'start' }); },
+    maingenre(v) { ui.genre = v; dessiner(); if ($('.q-main')) $('.q-main').scrollTop = 0; }, mainouvre(v) { ui.mainid = v; dessiner(); },
+    mainplie() { if (route().vue === 'mj') D.etat.mainFerme = !D.etat.mainFerme; else if (innerWidth >= 1340) D.etat.connuFerme = !D.etat.connuFerme; else ui.connu = !ui.connu; maj(); },
+    biblio: () => aller('biblio'), ouvrir: v => aller('perso/' + v), onglet: v => location.replace('#/perso/' + route().id + '/' + v),
     fiche: () => aller('perso/' + route().id), modifier: () => aller('creer/' + route().id + '/1'), etape: v => location.replace('#/creer/' + route().id + '/' + v),
     nouveau() {
       const d = D.nouveauPerso(); Object.assign(d, { classes: [], raceId: '', raceNom: '', histoId: '', histoNom: '', classeNom: '', de: 8 });
@@ -990,17 +1015,22 @@
     reposlong() { const p = perso(); if (Ligne.joueur) return ouvrir('dormir'); ouvrir('reposlong', { prets: D.etat.persos.filter(q => q === p || D.etat.repos[q.id]).map(q => q.id) }); },
     dors() { const p = perso(), r = D.etat.repos; r[p.id] ? delete r[p.id] : r[p.id] = true; maj(); },
     lien: () => ouvrir('lien'), relier: () => ouvrir('relier'), joueurs: () => ouvrir('joueurs'),
-    lireLien() { const c = codeDe($('#lien').value); c ? ouvrir('rejoindre', { code: c }) : dire('Ce lien n’est pas complet. Copie-le en entier.'); },
-    rejoins() { const m = ui.modale; relierAvec(m, m.code, false, () => { const l = D.etat.persos; ui.modale = null; dire('Relié à la table'); if (Ligne.joueur && l.length === 1) aller('perso/' + l[0].id); }); },
+    lireLien() { const c = codeDe($('#lien').value); c ? ouvrir('rejoindre', { code: c }) : dire('Ce code ou ce lien n’est pas complet.'); },
+    rejoins() { const m = ui.modale; relierAvec(m, m.code, false, () => { ui.modale = null; ui.entree = ''; dire('Relié à la table'); aller(chezSoi()); }); },
     verifier() { const m = ui.modale; if (!Ligne.essai) { m.erreur = 'Commence par copier le script.'; return dessiner(); } relierAvec(m, Ligne.essai, true, () => { ouvrir('joueurs'); dire('La table est en ligne'); }); },
     copiescript() { const m = ui.modale; Ligne.script().then(copier).then(() => { m.copie = true; m.erreur = ''; dessiner(); }, e => { m.erreur = e.message === 'mac' ? 'Ouvre l’app sur ton Mac, à l’adresse http://localhost:8420.' : 'La copie n’a pas marché. Réessaie.'; dessiner(); }); },
-    copielien() { const m = ui.modale; copier(m.lien).then(() => { m.copie = true; dessiner(); }, () => dire('Sélectionne le lien et copie-le à la main.')); },
-    invite(v) {
-      const m = ui.modale, p = D.etat.persos.find(x => x.id === v); m.erreur = '';
-      Ligne.vider().then(ok => { if (!ok) throw 0; return Ligne.inviter({ fiche: p?.id ?? null, nom: p?.nom || '', autre_mj: v === 'mj' }); }).then(c => Ligne.adresse(c)).then(l => Object.assign(m, { lien: l, copie: false, mj: v === 'mj', pour: p ? 'Lien de ' + (p.nom || 'Sans nom') : v === 'mj' ? 'Lien pour tes appareils' : 'Lien pour un nouveau joueur' }), () => { m.erreur = 'La table ne répond pas. Réessaie dans un instant.'; }).then(() => { if (ui.modale === m) { dessiner(); $('.feuille').scrollTop = 0; } });
+    copielien() { const m = ui.modale; copier(m.code ? `Compagnon : ${m.lien.split('#')[0]}\nCode : ${lisible(m.code)}` : m.lien).then(() => { m.copie = true; dessiner(); }, () => dire('Sélectionne le lien et copie-le à la main.')); },
+    codejoueur(v) {
+      const m = ui.modale, [t, id] = v.split('|'), p = D.etat.persos.find(x => x.id === id), x = Ligne.membres.find(y => y.id === id), mj = t === 'mj', siens = x && D.etat.persos.filter(q => x.fiches.includes(q.id)); m.erreur = '';
+      const pour = (p?.nom || siens?.map(q => q.nom || 'Sans nom').join(' et ')) || '', sansCode = e => { if (e.code !== 'PGRST202') throw e; return Ligne.inviter({ fiche: p?.id ?? siens?.[0]?.id ?? null, nom: pour, autre_mj: mj }); };
+      Ligne.vider().then(ok => { if (!ok) throw 0; return Ligne.coder({ fiche: p?.id ?? null, membre: x?.id ?? null, nom: pour, autre_mj: mj }).catch(sansCode); }).then(async c => Object.assign(m, { lien: await Ligne.adresse(c), code: c.length > 12 ? '' : c, copie: false, mj, pour: mj ? 'Pour tes appareils' : pour ? 'Pour le joueur de ' + pour : 'Pour un nouveau joueur' }), () => { m.erreur = 'La table ne répond pas. Réessaie dans un instant.'; }).then(() => { if (ui.modale === m) { dessiner(); $('.feuille').scrollTop = 0; } });
     },
-    coupe(v) { demander('Couper cet accès ?', 'Tous les liens de ce joueur cessent de marcher. Sa fiche reste sur la table.', 'Couper', () => { Ligne.couper({ membre: v }).then(() => ouvrir('joueurs'), () => dire('La table ne répond pas. L’accès n’est pas coupé.')); dessiner(); }); },
-    quitter() { demander('Quitter la table ?', Ligne.mj ? 'Cet appareil garde ses fiches mais n’envoie et ne reçoit plus rien. Pour revenir, il te faudra un lien MJ ou relancer le script.' : 'Cet appareil n’envoie et ne reçoit plus rien. Pour revenir, il te faudra ton lien.', 'Quitter', () => { Ligne.quitter(); D.etat.compagnons = []; D.etat.repos = {}; maj(); }); },
+    lierperso(v) {
+      const m = ui.modale, [id, pid] = v.split('|'), x = Ligne.membres.find(y => y.id === id), avec = !x.fiches.includes(pid), p = D.etat.persos.find(q => q.id === pid); m.erreur = '';
+      Ligne.lier({ membre: id, fiche: pid, avec }).then(() => dire(`${p.nom || 'Personnage'} : ${avec ? 'relié à ce joueur' : 'détaché de ce joueur'}`), e => { m.erreur = e.code === 'PGRST202' ? 'La base doit d’abord apprendre les codes : un script à lancer une fois.' : 'La table ne répond pas. Réessaie dans un instant.'; }).then(() => { if (ui.modale === m) dessiner(); });
+    },
+    coupe(v) { demander('Couper cet accès ?', 'Le code et les liens de ce joueur cessent de marcher. Sa fiche reste sur la table.', 'Couper', () => { Ligne.couper({ membre: v }).then(() => ouvrir('joueurs'), () => dire('La table ne répond pas. L’accès n’est pas coupé.')); dessiner(); }); },
+    quitter() { demander('Quitter la table ?', Ligne.mj ? 'Cet appareil garde ses fiches mais n’envoie et ne reçoit plus rien. Pour revenir, il te faudra ton code de meneur, un lien MJ ou relancer le script.' : 'Cet appareil n’envoie et ne reçoit plus rien. Pour revenir, il te faudra ton code ou ton lien.', 'Quitter', () => { Ligne.quitter(); D.etat.compagnons = []; D.etat.repos = {}; maj(); A.sortir(); }); },
     pret(v) { const m = ui.modale; m.prets = m.prets.includes(v) ? m.prets.filter(x => x !== v) : [...m.prets, v]; dessiner(); },
     tousprets() { ui.modale.prets = D.etat.persos.map(p => p.id); dessiner(); },
     provisions() { const m = ui.modale; m.etape = 2; m.choix = R.repas(D.etat.persos.filter(p => m.prets.includes(p.id))); dessiner(); },
@@ -1021,16 +1051,16 @@
     famille(v) { const k = 'bete|' + v; ui.ouverts.has(k) ? ui.ouverts.delete(k) : ui.ouverts.add(k); dessiner(); },
     nouvellebete() { ouvrir('editnote', { id: undefined, d: { titre: '', dossier: 'Bestiaire', famille: '', image: '', texte: '', secret: '', fiche: Bestiaire.MODELE } }); },
     modelefiche() { ui.modale.d.fiche = Bestiaire.MODELE; dessiner(); },
-    betemet(v) { const x = D.etat.notes.find(y => y.id === v), l = Rencontre.ajouterBete(x); maj(); dire(`${l[0].nom} : dans la rencontre`); },
+    betemet(v) { const x = D.etat.notes.find(y => y.id === v), l = Rencontre.ajouterBete(x); if (route().vue === 'mj') { noter(x.titre + ' : initiative', Rencontre.lancerGroupe(v), 20, 1); ui.regarde = l[0].id; ui.centre = 'rencontre'; } maj(); dire(`${l[0].nom} : dans la rencontre`); },
     beteinit(v) { const x = D.etat.notes.find(y => y.id === v); if (!Rencontre.la().lignes.some(l => l.note === v)) Rencontre.ajouterBete(x); noter(x.titre + ' : initiative', Rencontre.lancerGroupe(v), 20, 1); maj(); },
-    rentour(v) { Rencontre.avancer(n(v)); maj(); $('.ren.tour')?.scrollIntoView({ block: 'nearest' }); },
+    rentour(v) { Rencontre.avancer(n(v)); ui.regarde = ''; maj(); $('.ren.tour, .q-l.tour')?.scrollIntoView({ block: 'nearest' }); },
     renpersos() { D.etat.persos.forEach(Rencontre.ajouterPerso); maj(); },
     renbetes() { Rencontre.lancerBetes().forEach(({ note, r }) => noter((D.etat.notes.find(x => x.id === note)?.titre || 'Créature') + ' : initiative', r, 20, 1)); maj(); },
     reninit(v) { const l = Rencontre.la().lignes.find(x => x.id === v); if (l.note) noter((D.etat.notes.find(x => x.id === l.note)?.titre || l.nom) + ' : initiative', Rencontre.lancerGroupe(l.note), 20, 1); else { const r = R.lancer({ bonus: R.calculer(Rencontre.perso(l)).init.total }); l.init = r.total; noter(l.nom + ' : initiative', r, 20, 1); } maj(); },
     renfiche(v) { const l = Rencontre.la().lignes.find(x => x.id === v); l.perso ? aller('perso/' + l.perso) : ouvrir('note', { id: l.note }); },
     renpv(v) { const [id, k] = v.split('|'), l = Rencontre.la().lignes.find(x => x.id === id), p = Rencontre.perso(l); if (p) changerPV(n(k), p); else l.pv = Math.max(0, Math.min(l.pvMax ?? 9999, n(l.pv) + n(k))); maj(); },
     renote(v) { Rencontre.oter(v); maj(); },
-    renfin() { demander('Terminer la rencontre ?', 'L’ordre et les PV des créatures sont effacés. Les fiches des personnages ne changent pas.', 'Terminer', () => { Rencontre.finir(); maj(); dire('Rencontre terminée'); }); },
+    renfin() { demander('Terminer la rencontre ?', 'L’ordre et les PV des créatures sont effacés. Les fiches des personnages ne changent pas.', 'Terminer', () => { Rencontre.finir(); ui.regarde = ''; maj(); dire('Rencontre terminée'); }); },
     degats(v) { const a = R.calculer(perso()).attaques[n(v)], d = R.lireDes(a.de); if (!d) return; noter(a.nom + ' : dégâts', R.lancer({ ...d, bonus: a.bonusDegats }), d.faces, d.nb); },
     de(v) { const nb = Math.min(100, Math.max(1, Math.round(n(ui.nb)))), f = n(v); noter(`${nb}d${f}`, R.lancer({ nb, faces: f, bonus: n(ui.bonus), mode: ui.mode }), f, nb, null); dessiner(); $('.feuille').scrollTop = 0; },
     mode(v) { ui.mode = v; dessiner(); },
@@ -1042,7 +1072,7 @@
     pvauto() { const p = perso(), v = R.pvConseilles(p), plein = n(p.pv) >= R.calculer(p).pvMax.total; p.pvMax = v; if (plein) p.pv = R.calculer(p).pvMax.total; bornePV(p); maj(); },
     portrait: () => choisirFichier('image/*', async f => { try { perso().portrait = await reduire(f); maj(); } catch (e) { dire('Cette image ne peut pas être lue.'); } }), sansportrait() { perso().portrait = ''; maj(); },
     imageobjet: () => choisirFichier('image/*', async f => { const d = ui.modale?.d; try { d.image = await reduire(f, 320); dessiner(); } catch (e) { dire('Cette image ne peut pas être lue.'); } }), sansimage() { delete ui.modale.d.image; dessiner(); },
-    supprimerperso() { const p = perso(); demander('Supprimer ce personnage ?', `${p.nom || 'Ce personnage'} et son sac seront effacés définitivement.`, 'Supprimer', () => { D.etat.persos = D.etat.persos.filter(x => x !== p); D.garder(); aller(''); }); },
+    supprimerperso() { const p = perso(); demander('Supprimer ce personnage ?', `${p.nom || 'Ce personnage'} et son sac seront effacés définitivement.`, 'Supprimer', () => { D.etat.persos = D.etat.persos.filter(x => x !== p); D.garder(); A.accueil(); }); },
     met(v) { const [r, b, t] = v.split('|'), o = racine(r); if (!Array.isArray(lire(o, b))) ecrire(o, b, []); lire(o, b).push(D.copie(VIERGE[t])); r === 'p' ? maj() : dessiner(); },
     ote(v) { const [r, b, i] = v.split('|'); lire(racine(r), b).splice(n(i), 1); r === 'p' ? maj() : dessiner(); },
     bascule(v) { const [b, k] = v.split('|'), d = ui.modale.d, l = d[b] || []; d[b] = l.includes(k) ? l.filter(x => x !== k) : [...l, k]; dessiner(); },
@@ -1103,14 +1133,22 @@
     importer: () => choisirFichier('.json,application/json', async f => { const t = await f.text(); demander('Remplacer les données ?', 'Les fiches et la bibliothèque de cet appareil seront remplacées par celles du fichier.', 'Remplacer', () => { try { D.importer(t) ? (D.installer(LIVRE), D.garder(), Mouvements.vider(), dire('Sauvegarde importée')) : dire('Mémoire pleine : import non enregistré'); } catch (e) { dire('Ce fichier n’est pas une sauvegarde valide.'); } dessiner(); }); }),
   };
   /* ---------- Table en ligne ---------- */
-  const codeDe = t => (/(?:rejoindre\/|^\s*)([0-9a-f]{64})\s*$/.exec(t || '') || [])[1];
+  const codeCourt = t => { const c = String(t || '').replace(/^.*rejoindre\//, '').toUpperCase().replace(/[\s–—-]/g, ''); return /^([2-9A-HJ-NP-Z]{8}|[2-9A-HJ-NP-Z]{12})$/.test(c) ? c : ''; };
+  const codeDe = t => (/(?:rejoindre\/|^\s*)([0-9a-f]{64})\s*$/.exec(t || '') || [])[1] || codeCourt(t);
+  const lisible = c => c.length > 12 ? c : c.replace(/(.{4})(?=.)/g, '$1-');
+  document.addEventListener('submit', e => {
+    if (e.target.id !== 'entrer') return; e.preventDefault(); const c = codeDe(ui.code), m = ui.entreeM; if (m.attente) return;
+    if (!c) { m.erreur = 'Ce code n’est pas complet.'; return dessiner(); }
+    const voulu = ui.entree, va = () => relierAvec(m, c, false, () => { Object.assign(ui, { entree: '', entreeM: {}, code: '' }); dire((voulu === 'mj') === Ligne.mj ? 'Relié à la table' : Ligne.mj ? 'C’est un code de meneur' : 'C’est un code de joueur'); aller(chezSoi()); });
+    Ligne.relie && Ligne.etat !== 'refuse' ? demander('Changer d’accès ?', `Cet appareil est relié ${Ligne.mj ? 'comme meneur' : 'comme joueur'}. Pour y revenir, il te faudra ton code ou ton lien.`, 'Changer', va) : va();
+  });
   async function copier(t) {
     if (navigator.clipboard && isSecureContext) return navigator.clipboard.writeText(t);
     const e = Object.assign(document.createElement('textarea'), { value: t }); document.body.append(e); e.select(); const ok = document.execCommand('copy'); e.remove(); if (!ok) throw new Error('copie');
   }
   function relierAvec(m, code, garderIci, suite) {
     m.attente = true; m.erreur = ''; dessiner();
-    Ligne.rejoindre(code, garderIci).then(() => { Mouvements.vider(); suite(); dessiner(); }, e => { m.attente = false; m.erreur = e.message === 'code_refuse' ? (garderIci ? 'La base ne te reconnaît pas encore : le script copié ici n’a pas été lancé dans Supabase.' : 'Ce lien ne marche pas ou a été coupé. Demande-en un nouveau au MJ.') : e.code === 'PGRST202' ? 'La base n’est pas prête : lance d’abord le script dans Supabase.' : e.message === 'memoire' ? 'Mémoire de l’appareil pleine.' : 'La table ne répond pas. Vérifie la connexion.'; dessiner(); });
+    Ligne.rejoindre(code, garderIci).then(() => { Mouvements.vider(); suite(); dessiner(); }, e => { m.attente = false; m.erreur = e.message === 'code_refuse' ? (garderIci ? 'La base ne te reconnaît pas encore : le script copié ici n’a pas été lancé dans Supabase.' : 'Ce code ou ce lien ne marche pas. Demande-en un nouveau au MJ.') : e.code === 'PGRST202' ? 'La base n’est pas prête : lance d’abord le script dans Supabase.' : e.message === 'memoire' ? 'Mémoire de l’appareil pleine.' : 'La table ne répond pas. Vérifie la connexion.'; dessiner(); });
   }
   // Un changement venu d'un autre appareil attend que la saisie, le clic ou le glissement en cours soit fini.
   let aRefaire = false, prets = new Set(Object.keys(D.etat.repos));
@@ -1122,7 +1160,7 @@
     const neufs = D.etat.persos.filter(p => D.etat.repos[p.id] && !prets.has(p.id)); prets = new Set(Object.keys(D.etat.repos));
     if (Ligne.mj) { const inits = Rencontre.relever(); if (inits.length) { D.garder(); aRefaire = true; dire('Initiative : ' + inits.join(', ')); } }
     if (Ligne.mj && neufs.length) { if (ui.modale?.t === 'reposlong' && ui.modale.etape !== 2) ui.modale.prets = [...new Set([...ui.modale.prets, ...neufs.map(p => p.id)])]; dire(neufs.map(p => p.nom || 'Sans nom').join(', ') + (neufs.length > 1 ? ' : prêts à dormir' : ' : prêt à dormir')); }
-    if (Ligne.joueur && info.neufs.length) dire([['Reçu : ', info.neufs.filter(x => x.nom).map(x => x.nom)], ['Note du MJ, à lire sur l’accueil : ', info.neufs.filter(x => x.note).map(x => x.note)]].filter(([, l]) => l.length).map(([t, l]) => t + l.join(', ')).join('. '));
+    if (Ligne.joueur && info.neufs.length) dire([['Reçu : ', info.neufs.filter(x => x.nom).map(x => x.nom)], ['Note du MJ, à lire dans « Ce que je connais » : ', info.neufs.filter(x => x.note).map(x => x.note)]].filter(([, l]) => l.length).map(([t, l]) => t + l.join(', ')).join('. '));
     else if (info.corrige && Ligne.joueur) dire('Seul le MJ peut ajouter ou modifier un objet.');
     else if (info.etat && Ligne.etat !== 'ok' && Ligne.relie) dire(ETATS_LIGNE[Ligne.etat]);
   }
@@ -1253,16 +1291,17 @@
   document.addEventListener('pointerdown', () => { appui = true; }, true);
   ['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, leve, true)); addEventListener('blur', leve);
   document.addEventListener('focusout', () => { if (attente) setTimeout(finSaisie); });
-  document.addEventListener('input', e => { if (e.target.id === 'cherchenote') { ui.cherchenote = e.target.value; const s = e.target.selectionStart; dessiner(); $('#cherchenote').setSelectionRange(s, s); } if (e.target.id === 'cherchebete') { ui.cherchebete = e.target.value; const s = e.target.selectionStart; dessiner(); $('#cherchebete').setSelectionRange(s, s); } if (e.target.id === 'cherche') { ui.cherche = e.target.value; const s = e.target.selectionStart; dessiner(); $('#cherche').setSelectionRange(s, s); } });
+  document.addEventListener('input', e => { if (e.target.id === 'code') { ui.code = e.target.value; return; } if (e.target.id === 'chercheq') { ui.q = e.target.value; return dessiner(); } if (e.target.id === 'cherchenote') { ui.cherchenote = e.target.value; const s = e.target.selectionStart; dessiner(); $('#cherchenote').setSelectionRange(s, s); } if (e.target.id === 'cherchebete') { ui.cherchebete = e.target.value; const s = e.target.selectionStart; dessiner(); $('#cherchebete').setSelectionRange(s, s); } if (e.target.id === 'cherche') { ui.cherche = e.target.value; const s = e.target.selectionStart; dessiner(); $('#cherche').setSelectionRange(s, s); } });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && gl) return lacher(false); if (e.key === 'Escape' && ui.modale) A.fermer(); if (e.key === 'Enter' && e.target.matches('input[data-b],input[data-ren]')) e.target.blur(); });
   // « Nouveau » disparaît quand on quitte la rubrique où l'élément a été vu.
-  let vue = route();
+  enRoute(); let vue = route();
   addEventListener('hashchange', () => {
+    enRoute(); if (route().vue !== 'perso' || route().id !== vue.id) { ui.connu = false; ui.mainid = ''; }
     const p = vue.vue === 'perso' && D.etat.persos.find(x => x.id === vue.id);
     if (p) (RUBRIQUE[vue.sous || 'principal'] || []).forEach(k => p[k].forEach(x => delete x.nouveau));
     if (p) D.garder(); vue = route(); lacher(false); ui.modale = null; dessiner(); lienOuvert();
   });
-  const taille = () => innerWidth >= 1100 ? 2 : innerWidth >= 900 ? 1 : 0;
+  const taille = () => innerWidth >= 1340 ? 4 : innerWidth > 1080 && innerWidth < 1100 ? 3 : innerWidth >= 1100 ? 2 : innerWidth >= 900 ? 1 : 0;
   history.scrollRestoration = 'manual'; // une page s'ouvre toujours en haut
   const reduit = () => document.documentElement.style.setProperty('--z', Math.min(1, innerWidth / 980)); reduit();
   let grand = taille(); addEventListener('resize', () => { reduit(); lacher(false); const g = taille(); if (g !== grand) { grand = g; dessiner(); } });

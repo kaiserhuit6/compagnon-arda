@@ -239,5 +239,5 @@ const Ligne = (() => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) synchro(); }); addEventListener('online', synchro);
   }
   return { get tableauPret() { return !L.code || tableauPret; }, set vif(v) { vif = v; }, get relie() { return !!L.code; }, get joueur() { return !!L.code && L.role === 'joueur'; }, get mj() { return !!L.code && L.role === 'mj'; }, get etat() { return etat; }, get membres() { return membres; }, get essai() { return L.essai; },
-    demarrer, synchro, vider, script, rejoindre, quitter, donner, inviter: appel('arda_inviter'), couper: appel('arda_couper'), adresse, get publique() { return !!PUBLIQUE; }, fusion };
+    demarrer, synchro, vider, script, rejoindre, quitter, donner, inviter: appel('arda_inviter'), couper: appel('arda_couper'), coder: appel('arda_code'), lier: appel('arda_lier'), adresse, get publique() { return !!PUBLIQUE; }, fusion };
 })();
