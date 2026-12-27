@@ -23,7 +23,7 @@ const Tableau = (() => {
   }
   function rafraichir() {
     if (!boite) return;
-    if (!geste) calque.innerHTML = [...D.etat.tableau].sort((a, b) => (a.t === 'trait' ? 0 : 1) - (b.t === 'trait' ? 0 : 1)).map(element).join('');
+    if (!geste) calque.innerHTML = D.etat.tableau.filter(x => !Jeu.demandes.includes(x.t)).sort((a, b) => (a.t === 'trait' ? 0 : 1) - (b.t === 'trait' ? 0 : 1)).map(element).join('');
     calque.querySelectorAll('.papier').forEach(p => { const b = p.nextSibling.getBBox(); for (const [k, v] of [['x', b.x - 7], ['y', b.y - 3], ['width', b.width + 14], ['height', b.height + 6]]) p.setAttribute(k, v); });
     boite.dataset.outil = outil;
     outils.innerHTML = `<div class="puces">${OUTILS.map(([k, nom, d]) => `<button class="outil ${outil === k ? 'on' : ''}" data-a="taboutil" data-v="${k}" aria-pressed="${outil === k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg><span>${nom}</span></button>`).join('')}<button class="outil" data-a="tabannule" ${pile.length ? '' : 'disabled'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7L4 12l5 5M4 12h10a5 5 0 0 1 0 10h-2"/></svg><span>Annuler</span></button></div>

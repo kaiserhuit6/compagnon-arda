@@ -3,7 +3,7 @@ const Donnees = (() => {
   // « ?appareil=nom », sur le Mac seulement : un deuxième appareil pour essayer, sans toucher aux vraies données.
   const essai = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).get('appareil');
   const CLE = 'compagnon-arda.v1' + (essai ? '.' + essai : '');
-  const vide = () => ({ version: 1, persos: [], biblio: [], jets: [], table: [], compagnons: [], repos: {}, notes: [], tableau: [], rencontre: null });
+  const vide = () => ({ version: 1, persos: [], biblio: [], jets: [], table: [], compagnons: [], repos: {}, notes: [], tableau: [], rencontre: null, scenes: {}, jeux: {}, fonds: {}, jeu: {} });
   let etat = vide(), erreur = '';
   try { const t = localStorage.getItem(CLE); if (t) etat = { ...vide(), ...JSON.parse(t) }; }
   catch (e) { erreur = 'La sauvegarde de cet appareil est illisible. Une copie a été mise de côté.'; try { localStorage.setItem(CLE + '.illisible', localStorage.getItem(CLE)); } catch (x) { /* mémoire pleine */ } }
@@ -64,6 +64,8 @@ const Donnees = (() => {
       // Corrections d'une note déjà installée : seulement si le MJ n'a pas changé la rubrique entre-temps.
       Object.entries(l.corrige || {}).forEach(([k, c]) => { const x = etat.notes.find(y => y.id === k); if (!x) return; let fait = 0; Object.entries(c).forEach(([r, [avant, apres]]) => { if ((x[r] || '') === avant) { x[r] = apres; fait = 1; } }); nb += fait; });
       (l.notes || []).forEach(x => { if (!etat.notes.some(y => y.id === x.id)) { etat.notes.push(copie(x)); nb++; } });
+      // Scènes de la table de jeu, prêtes avec leurs murs : fermées aux joueurs.
+      (l.scenes || []).forEach(s => { if (!etat.scenes[s.id]) { etat.scenes[s.id] = copie(s); nb++; } });
       etat.livres.push(l.cle);
     });
     return nb;

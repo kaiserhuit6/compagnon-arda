@@ -2,7 +2,11 @@
    L'appareil garde toujours sa propre copie. Ce fichier envoie ce qui a changé et reçoit le reste. */
 const Ligne = (() => {
   const D = Donnees, BASE = 'https://ihknwmcoptddqfitiwyu.supabase.co', CLE = 'sb_publishable_TTppzumKTc9_DXpf8SXlSQ_74vhV_AQ';
-  const RANGE = D.cle + '.ligne', vierge = () => ({ code: '', essai: '', role: '', nom: '', moi: '', depuis: 0, fiches: {}, biblio: {}, table: {}, livres: null, notes: {}, montrees: {}, tableau: {}, rencontre: null });
+  const RANGE = D.cle + '.ligne', vierge = () => ({ code: '', essai: '', role: '', nom: '', moi: '', depuis: 0, fiches: {}, biblio: {}, table: {}, livres: null, notes: {}, montrees: {}, tableau: {}, rencontre: null, jeu: {}, scene: {} });
+  /* Table de jeu. Secrets du MJ (genre « reglage ») : « scene:<id> », « jeu:<id> », « fond:<id> » (image ajoutée, jamais modifiée).
+     Copies pour les joueurs (genre « biblio ») : « jeu:fond », « jeu:image », « jeu:pions », « jeu:vu », faites par Jeu.publique(). */
+  const SECRETS = { scene: 'scenes', jeu: 'jeux', fond: 'fonds' }, secret = i => { const k = i.indexOf(':'), s = SECRETS[i.slice(0, k)]; return s && [s, i.slice(k + 1)]; };
+  let miens = {}; // dernières copies publiques faites par cet appareil : deux appareils du MJ ne se corrigent pas sans fin
   let L = vierge(), etat = '', membres = [], occupe = false, encore = false, minuteur = 0, rappel = () => {}, pret = false, tableauPret = false, vif = false;
   try { const s = JSON.parse(localStorage.getItem(RANGE) || '{}'); L = { ...vierge(), ...s }; if (s.code && !s.tableau) L.depuis = 0; /* lien d’avant les notes ou le tableau : tout relire une fois */ } catch (e) { /* lien à refaire */ }
   // Une version d'avant le partage des notes les rangeait dans la bibliothèque : on relit la table.
@@ -14,6 +18,8 @@ const Ligne = (() => {
   if (L.code) {
     if (D.etat.acces && L.moi && D.etat.acces !== L.moi) { D.mettreDeCote(); L = { ...vierge(), code: L.code, essai: L.essai, role: L.role, nom: L.nom, moi: L.moi }; }
     const E = D.etat, la = l => new Set((l || []).map(x => x.id)); let trou = false;
+    Object.keys(L.jeu).forEach(i => { const s = secret(i); if (!s || !E[s[0]][s[1]]) { delete L.jeu[i]; trou = true; } });
+    if (L.role === 'joueur') Object.keys(L.scene).forEach(i => { if (!E.jeu[i]) { delete L.scene[i]; trou = true; } });
     [[L.fiches, la(E.persos)], [L.tableau, la(E.tableau)], ...(L.role === 'mj' ? [[L.biblio, la(E.biblio)], [L.notes, la(E.notes)]] : [])].forEach(([connus, ici]) => Object.keys(connus || {}).forEach(i => { if (!ici.has(i)) { delete connus[i]; trou = true; } }));
     if (trou) L.depuis = 0;
   }
@@ -89,6 +95,12 @@ const Ligne = (() => {
       if (k < 0) E.notes.push(x.d); else E.notes[k] = x.d;
       if (neuve) neufs.push({ note: x.d.titre, lieu: !!x.d.repere || x.d.dossier === 'Cartes' }); return true;
     }
+    if (x.g === 'biblio' && x.i.startsWith('jeu:')) { // la scène ouverte, telle que les joueurs la voient
+      const k = x.i.slice(4), m = x.s ? undefined : somme(canon(x.d)); if (L.scene[k] === m) return false;
+      if (k === 'fond' && !x.s && !L.scene[k] && L.role !== 'mj') neufs.push({ scene: true });
+      if (x.s) delete L.scene[k]; else L.scene[k] = m; if (L.role === 'mj') return false;
+      if (x.s) delete E.jeu[k]; else E.jeu[k] = x.d; return true;
+    }
     if (x.g === 'biblio') {
       const k = E.biblio.findIndex(y => y.id === x.i);
       if (x.s) { delete L.biblio[x.i]; if (k >= 0) E.biblio.splice(k, 1); return k >= 0; }
@@ -120,6 +132,13 @@ const Ligne = (() => {
       if (L.rencontre && x.v <= L.rencontre.v) return false;
       const t = D.copie(fusion(L.rencontre?.d, E.rencontre || undefined, x.d)); L.rencontre = { v: x.v, d: x.d };
       if (egal(t, E.rencontre)) return false; E.rencontre = t; return true;
+    }
+    if (x.g === 'reglage' && secret(x.i)) {
+      const [s, id] = secret(x.i), b = L.jeu[x.i], ici = E[s][id]; if (b && x.v <= b.v) return false;
+      if (x.s) { delete L.jeu[x.i]; delete E[s][id]; return !!ici; }
+      L.jeu[x.i] = s === 'fonds' ? { v: x.v } : { v: x.v, d: x.d };
+      if (!ici) { if (!b) E[s][id] = D.copie(x.d); return !b; }
+      if (s === 'fonds') return false; const t = D.copie(fusion(b?.d, ici, x.d)); if (egal(t, ici)) return false; E[s][id] = t; return true;
     }
     // Notes de campagne : genre « reglage », le seul que la base n'envoie jamais à un joueur.
     if (x.g === 'reglage' && x.i.startsWith('note:')) {
@@ -153,6 +172,9 @@ const Ligne = (() => {
       const vues = new Set(); E.notes.filter(x => x.visible).forEach(x => { const d = publique(x); vues.add(x.id); if (L.montrees[x.id] !== somme(canon(d))) l.push({ g: 'biblio', i: 'note:' + x.id, d }); });
       Object.keys(L.montrees).filter(i => !vues.has(i)).forEach(i => l.push({ g: 'biblio', i: 'note:' + i, s: true }));
       if (E.rencontre && !egal(E.rencontre, L.rencontre?.d)) l.push({ g: 'reglage', i: 'rencontre', v: L.rencontre?.v || 0, d: E.rencontre });
+      Object.entries(SECRETS).forEach(([g, s]) => Object.entries(E[s]).forEach(([id, x]) => { const i = g + ':' + id, c = L.jeu[i]; if (s === 'fonds' ? !c : !egal(x, c?.d)) l.push({ g: 'reglage', i, v: c?.v || 0, d: x }); }));
+      Object.keys(L.jeu).forEach(i => { const [s, id] = secret(i); if (!E[s][id]) l.push({ g: 'reglage', i, v: L.jeu[i].v, s: true }); });
+      const P = Jeu.publique(); ['fond', 'image', 'pions', 'vu'].forEach(k => { const m = P[k] ? somme(canon(P[k])) : undefined; if (m === L.scene[k] || m && m === miens[k]) return; l.push({ g: 'biblio', i: 'jeu:' + k, ...(m ? { d: P[k] } : { s: true }) }); });
       if (!egal([...(E.livres || [])].sort(), [...(L.livres?.d.l || [])].sort())) l.push({ g: 'reglage', i: 'livres', v: L.livres?.v || 0, d: { l: E.livres || [] } });
     }
     return l;
@@ -179,7 +201,7 @@ const Ligne = (() => {
           if (r.refus) { if (r.g === 'tableau') { delete L.tableau[r.i]; D.etat.tableau = D.etat.tableau.filter(y => y.id !== r.i); } else if (r.g === 'table') L.table[r.i] = 1; else if (r.g === 'repos') L.repos = { ...(L.repos || {}), [r.i]: !!D.etat.repos[r.i] }; else if (r.g === 'fiche') { delete L.fiches[r.i]; D.etat.persos = D.etat.persos.filter(p => p.id !== r.i); L.depuis = 0; } info.change = true; return; }
           if (r.conflit) {
             conflit = true;
-            if (x.s && !r.s) (r.g === 'reglage' ? L.notes[r.i.slice(5)] : L.fiches[r.i]).v = r.v; // supprimée ici : la suppression est renvoyée
+            if (x.s && !r.s) (r.g === 'reglage' ? (secret(r.i) ? L.jeu[r.i] : L.notes[r.i.slice(5)]) : L.fiches[r.i]).v = r.v; // supprimée ici : la suppression est renvoyée
             else if (r.g === 'reglage' && r.i === 'livres') { L.livres = { v: r.v, d: r.d }; D.etat.livres = [...new Set([...(D.etat.livres || []), ...(r.d.l || [])])]; }
             else if (recevoir(r, info.neufs)) info.change = true;
             return;
@@ -190,12 +212,14 @@ const Ligne = (() => {
             L.fiches[r.i] = { v: r.v, d };
             if (r.d && p) { const t = D.copie(fusion(x.d, D.copie(p), { ...D.nouveauPerso(), ...r.d })); if (!egal(t, p)) { poser(p, t); info.change = info.corrige = true; } } // la table a refusé une partie
           } else if (r.g === 'biblio' && r.i.startsWith('note:')) { if (r.s) delete L.montrees[r.i.slice(5)]; else L.montrees[r.i.slice(5)] = somme(canon(x.d)); }
+          else if (r.g === 'biblio' && r.i.startsWith('jeu:')) { const k = r.i.slice(4); if (r.s) { delete L.scene[k]; delete miens[k]; } else L.scene[k] = miens[k] = somme(canon(x.d)); }
           else if (r.g === 'biblio') { if (r.s) delete L.biblio[r.i]; else L.biblio[r.i] = somme(canon(r.d || x.d)); }
           else if (r.g === 'tableau') { if (r.s) delete L.tableau[r.i]; else L.tableau[r.i] = somme(canon(x.d)); }
           else if (r.g === 'table') { if (r.s) delete L.table[r.i]; else L.table[r.i] = 1; }
           else if (r.g === 'repos') L.repos = { ...(L.repos || {}), [r.i]: !r.s };
           else if (r.g === 'reglage' && r.i === 'livres') L.livres = { v: r.v, d: x.d };
           else if (r.g === 'reglage' && r.i === 'rencontre') L.rencontre = { v: r.v, d: x.d };
+          else if (r.g === 'reglage' && secret(r.i)) { if (r.s) delete L.jeu[r.i]; else L.jeu[r.i] = r.i.startsWith('fond:') ? { v: r.v } : { v: r.v, d: r.d || x.d }; }
           else if (r.g === 'reglage') { if (r.s) delete L.notes[r.i.slice(5)]; else L.notes[r.i.slice(5)] = { v: r.v, d: r.d || x.d }; }
         });
       }
@@ -215,7 +239,7 @@ const Ligne = (() => {
     } catch (e) { etat = e.message === 'code_refuse' ? 'refuse' : 'attente'; if (info.change) D.garder(true); garder(); info.erreur = e; }
     finally {
       occupe = false; info.etat = avant !== etat; info.premier = false; rappel(info);
-      if (arrete) return; if (encore) { encore = false; synchro(); } else if (L.code && etat !== 'refuse') minuteur = setTimeout(synchro, document.hidden ? 20000 : etat === 'ok' ? (vif ? 1000 : 2500) : 6000);
+      if (arrete) return; if (encore) { encore = false; synchro(); } else if (L.code && etat !== 'refuse') minuteur = setTimeout(synchro, document.hidden && !(vif && L.role === 'mj') ? 20000 : etat === 'ok' ? (vif ? 1000 : 2500) : 6000);
     }
   }
   let bientot = 0; const pousser = () => { if (L.code && pret) { clearTimeout(bientot); bientot = setTimeout(synchro, 250); } };
@@ -235,7 +259,7 @@ const Ligne = (() => {
   async function rejoindre(code, garderIci) {
     const r = await demander('arda_lire', { code, depuis: 0 }), vide = r.role === 'mj' && !r.lignes.length;
     if (!(vide && garderIci)) { if (!D.mettreDeCote()) throw new Error('memoire'); }
-    L = { ...vierge(), code, role: r.role, nom: r.nom }; pret = false; etat = ''; sommes = new WeakMap(); garder(); D.garder(true); await synchro(); return r.role;
+    L = { ...vierge(), code, role: r.role, nom: r.nom }; pret = false; etat = ''; miens = {}; sommes = new WeakMap(); garder(); D.garder(true); await synchro(); return r.role;
   }
   // Adresse à donner aux joueurs. « localhost » n'existe que sur ce Mac : le petit serveur donne l'adresse du Wi-Fi.
   const PUBLIQUE = 'https://kaiserhuit6.github.io/compagnon-arda/';

@@ -44,7 +44,7 @@ const Ecrans = o => {
       ${manque || aLancer ? `<div class="rang enroule" style="margin-bottom:10px">${manque ? btn('renpersos', 'Ajouter les personnages') : ''}${aLancer ? btn('renbetes', 'Initiative des créatures') : ''}</div>` : ''}
       <div class="q-combat"><div>${l.map(ligne).join('') || '<p class="vide">Ajoute des créatures depuis « Sous la main ». Les joueurs arrivent tout seuls quand ils lancent leur initiative.</p>'}</div><div class="q-fiche">${ficheDe(vu)}</div></div>`;
   }
-  const CENTRES = [['rencontre', 'Rencontre'], ['carte', 'Carte'], ['atlas', 'Atlas']];
+  const CENTRES = [['rencontre', 'Rencontre'], ['table', 'Table'], ['carte', 'Carte'], ['atlas', 'Atlas']];
   const cartes = () => D.etat.notes.filter(x => x.dossier === 'Cartes' && x.image).sort((a, b) => comparer(a.titre, b.titre));
   // Un plan est une carte ouverte depuis un lieu (rubrique « plan » de la note du lieu). Sans lieu placé, il reste dans la liste du haut.
   const portail = (L, c) => D.etat.notes.find(x => x.plan === c.id && x.repere && x.repere.carte !== c.id && L.some(k => k.id === x.repere.carte));
@@ -60,7 +60,7 @@ const Ecrans = o => {
     return `<div class="q-atlas ${place ? 'a-place' : ''}"><div class="a-outils">${choixCarte(L, c)}<span class="g"></span>${place ? '' : `<span class="doux">${c.visible ? `${vus} lieu${vus > 1 ? 'x' : ''} sur ${pose.length} chez les joueurs` : 'Cachée aux joueurs'}</span>${btn('montrernote', c.visible ? 'Cacher la carte' : 'Montrer la carte', '', c.id)}`}${place ? `<span>Touche la carte pour placer <b>${h(place.titre)}</b></span>${btn('pasplacer', 'Annuler')}` : `<select id="aplacer" aria-label="Placer une note sur la carte"><option value="">Placer sur la carte…</option>${dossiers().map(d => { const l = libres.filter(x => x.dossier === d).sort((a, b) => comparer(a.titre, b.titre)); return l.length ? `<optgroup label="${h(d)}">${l.map(x => `<option value="${h(x.id)}">${h(x.titre)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select>`}</div>
       ${Atlas.html(c, claire(c.image), pose, ui.mainid, true)}${zooms()}</div>`;
   }
-  const centre = () => `<main class="q-centre ${ui.centre !== 'rencontre' ? 'q-carte' : ''} ${ui.pan === 'centre' ? 'vu' : ''}" data-defile="centre-${ui.centre}">${ui.centre === 'atlas' ? atlas() : ui.centre !== 'carte' ? rencontre() : Ligne.tableauPret ? '<div id="tableau"></div>' : '<p class="vide">La carte n’est pas encore prête dans la base en ligne.</p>'}</main>`;
+  const centre = () => `<main class="q-centre ${ui.centre !== 'rencontre' ? 'q-carte' : ''} ${ui.pan === 'centre' ? 'vu' : ''}" data-defile="centre-${ui.centre}">${ui.centre === 'atlas' ? atlas() : ui.centre === 'table' ? '<div id="jeu"></div>' : ui.centre !== 'carte' ? rencontre() : Ligne.tableauPret ? '<div id="tableau"></div>' : '<p class="vide">La carte n’est pas encore prête dans la base en ligne.</p>'}</main>`;
 
   /* ---------- Une seule recherche, chez le meneur comme chez le joueur ---------- */
   const deEtats = () => ETATS.map(e => ({ id: 'e-' + e.id, g: 'etat', nom: e.nom, sous: 'État', x: e, texte: e.texte }));
@@ -103,12 +103,13 @@ const Ecrans = o => {
     return l.map(x => x.t).join('') || '<span class="doux">Les derniers jets de la table s’affichent ici.</span>';
   }
   const mj = () => `<div class="q-mj"><header class="q-barre"><h1>Compagnon</h1><span class="g"></span>${CENTRES.map(([k, t]) => `<button class="q-large ${ui.centre === k ? 'on' : ''}" data-a="centre" data-v="${k}" aria-pressed="${ui.centre === k}">${t}</button>`).join('')}<button data-a="biblio">Préparer</button><span class="g q-large"></span><button data-a="des">Dés</button>${Ligne.mj ? '<button data-a="joueurs">Joueurs</button>' : ''}<button data-a="sortir">Sortir</button></header>
-    <div class="q-plan ${D.etat.mainFerme ? 'plie' : ''}">${groupe()}${centre()}${panneau(toutMJ(), true, 'Sous la main', D.etat.mainFerme && large(), '')}</div>
+    <div class="q-plan ${D.etat.mainFerme ? 'plie' : ''} ${ui.centre === 'table' && D.etat.tablePleine ? 'j-plein' : ''}">${groupe()}${centre()}${panneau(toutMJ(), true, 'Sous la main', D.etat.mainFerme && large(), '')}</div>
     <div class="q-journal" role="log" aria-label="Derniers jets">${journal()}</div>
     <nav class="q-bas">${[['groupe', 'Groupe'], ...CENTRES, ['main', 'Sous la main']].map(([k, t]) => `<button data-a="pan" data-v="${k}" class="${k === ui.pan || ui.pan === 'centre' && k === ui.centre ? 'on' : ''}">${t}</button>`).join('')}</nav></div>`;
 
   /* ---------- Joueur ---------- */
-  const barreJoueur = p => `<header class="q-barre q-fixe"><h1>${h(p.nom || 'Sans nom')}</h1><span class="g"></span><button class="q-ouvre" data-a="mainplie">Connu</button><button data-a="tableau">Carte</button>${cartes().length ? '<button data-a="voiratlas">Atlas</button>' : ''}<button class="q-pasetroit" data-a="modifier">Modifier</button><button data-a="des">Dés</button><button data-a="sortir">Sortir</button></header>`;
+  const barreJoueur = p => `<header class="q-barre q-fixe"><h1>${h(p.nom || 'Sans nom')}</h1><span class="g"></span><button class="q-ouvre" data-a="mainplie">Connu</button>${D.etat.jeu.fond ? '<button data-a="voirtable">Table</button>' : ''}<button data-a="tableau">Carte</button>${cartes().length ? '<button data-a="voiratlas">Atlas</button>' : ''}<button class="q-pasetroit" data-a="modifier">Modifier</button><button data-a="des">Dés</button><button data-a="sortir">Sortir</button></header>`;
+  const tableJoueur = () => `<div class="vuejeu"><header class="q-barre"><button data-a="accueil">‹ Ma fiche</button><h1 class="g">Table</h1><button data-a="des">Dés</button></header><main id="jeu"></main></div>`;
   /* L'atlas du joueur : seulement les cartes et les lieux que le meneur a montrés. */
   function atlasJoueur() {
     const L = cartes(), c = L.find(x => x.id === ui.atlas) || premiere(L), tete = `<header class="q-barre"><button data-a="accueil">‹ Ma fiche</button><h1 class="g">Atlas</h1><button data-a="tableau">Carte</button></header>`;
@@ -121,5 +122,5 @@ const Ecrans = o => {
     const docke = innerWidth >= 1340, plie = docke && !!D.etat.connuFerme;
     return `<div class="q-avec ${plie ? 'plie' : ''}"><div>${fiche}</div>${docke || ui.connu ? panneau(connu(p), false, 'Ce que je connais', plie, 'q-tiroir', p) : ''}</div>`;
   }
-  return { entree, mj, journal, barreJoueur, avecConnu, atlasJoueur };
+  return { entree, mj, journal, barreJoueur, avecConnu, atlasJoueur, tableJoueur };
 };
