@@ -1,6 +1,6 @@
 /* Page d'arrivée, écran du meneur et tiroir « Ce que je connais ». Les gestes (data-a) sont dans app.js, qui prête ses outils. */
 const Ecrans = o => {
-  const { D, R, h, n, S, ui, btn, image, claire, texteNote, titreClasses, etatsDe, nivSort, combat, route, resume } = o;
+  const { D, R, h, n, S, ui, btn, image, claire, texteNote, titreClasses, etatsDe, nivSort, combat, route, resume, dossiers } = o;
   const comparer = new Intl.Collator('fr', { numeric: true }).compare, large = () => innerWidth > 1080;
   const illus = (src, cls) => src ? `<img class="${cls}" data-scelle="${h(src)}" ${claire(src) ? `src="${h(claire(src))}"` : 'hidden'} alt="">` : '';
 
@@ -44,8 +44,15 @@ const Ecrans = o => {
       ${manque || aLancer ? `<div class="rang enroule" style="margin-bottom:10px">${manque ? btn('renpersos', 'Ajouter les personnages') : ''}${aLancer ? btn('renbetes', 'Initiative des créatures') : ''}</div>` : ''}
       <div class="q-combat"><div>${l.map(ligne).join('') || '<p class="vide">Ajoute des créatures depuis « Sous la main ». Les joueurs arrivent tout seuls quand ils lancent leur initiative.</p>'}</div><div class="q-fiche">${ficheDe(vu)}</div></div>`;
   }
-  const CENTRES = [['rencontre', 'Rencontre'], ['carte', 'Carte']];
-  const centre = () => `<main class="q-centre ${ui.centre === 'carte' ? 'q-carte' : ''} ${ui.pan === 'centre' ? 'vu' : ''}" data-defile="centre-${ui.centre}">${ui.centre !== 'carte' ? rencontre() : Ligne.tableauPret ? '<div id="tableau"></div>' : '<p class="vide">La carte n’est pas encore prête dans la base en ligne.</p>'}</main>`;
+  const CENTRES = [['rencontre', 'Rencontre'], ['carte', 'Carte'], ['atlas', 'Atlas']];
+  /* Les cartes du meneur et ses repères. Les joueurs ne voient ni l'écran ni les repères. */
+  function atlas() {
+    const L = D.etat.notes.filter(x => x.dossier === 'Cartes' && x.image).sort((a, b) => comparer(a.titre, b.titre)), c = L.find(x => x.id === ui.atlas) || L[0]; if (!c) return '<p class="vide">Pas encore de carte. Une carte est une note du dossier « Cartes », avec une image.</p>';
+    ui.atlas = c.id; const pose = D.etat.notes.filter(x => x.repere?.carte === c.id), place = D.etat.notes.find(x => x.id === ui.aplacer), libres = D.etat.notes.filter(x => !x.repere && (x.dossier === 'Lieux' || x.dossier === 'Quêtes' || /^PNJ/.test(x.dossier || '')));
+    return `<div class="q-atlas ${place ? 'a-place' : ''}"><div class="a-outils"><div class="q-puces">${L.map(x => `<button data-a="atlascarte" data-v="${h(x.id)}" class="${x === c ? 'on' : ''}" aria-pressed="${x === c}">${h(x.titre)}</button>`).join('')}</div><span class="g"></span>${place ? `<span>Touche la carte pour placer <b>${h(place.titre)}</b></span>${btn('pasplacer', 'Annuler')}` : `<select id="aplacer" aria-label="Placer une note sur la carte"><option value="">Placer sur la carte…</option>${dossiers().map(d => { const l = libres.filter(x => x.dossier === d).sort((a, b) => comparer(a.titre, b.titre)); return l.length ? `<optgroup label="${h(d)}">${l.map(x => `<option value="${h(x.id)}">${h(x.titre)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select>`}</div>
+      ${Atlas.html(c, claire(c.image), pose, ui.mainid)}<div class="zooms">${btn('atlaszoom', '+', 'mini', '+', 'aria-label="Agrandir"')}${btn('atlaszoom', '−', 'mini', '-', 'aria-label="Réduire"')}${btn('atlaszoom', '⤢', 'mini', '0', 'aria-label="Toute la carte"')}</div></div>`;
+  }
+  const centre = () => `<main class="q-centre ${ui.centre !== 'rencontre' ? 'q-carte' : ''} ${ui.pan === 'centre' ? 'vu' : ''}" data-defile="centre-${ui.centre}">${ui.centre === 'atlas' ? atlas() : ui.centre !== 'carte' ? rencontre() : Ligne.tableauPret ? '<div id="tableau"></div>' : '<p class="vide">La carte n’est pas encore prête dans la base en ligne.</p>'}</main>`;
 
   /* ---------- Une seule recherche, chez le meneur comme chez le joueur ---------- */
   const deEtats = () => ETATS.map(e => ({ id: 'e-' + e.id, g: 'etat', nom: e.nom, sous: 'État', x: e, texte: e.texte }));
@@ -61,7 +68,7 @@ const Ecrans = o => {
     const x = r.x, tete = `${btn('mainouvre', '‹ Retour')}<h3 class="q-titre">${h(r.nom)}</h3><p class="doux">${h(r.sous)}</p>`;
     if (r.g === 'bete' || r.g === 'note') {
       const b = mj && combat(x), lisible = b && Bestiaire.lire(x).lisible, part = (t, v) => v ? `<h3>${t}</h3><div class="textenote">${texteNote(v)}</div>` : '';
-      return `${tete}${mj ? `<div class="rang enroule">${b ? btn('betemet', 'Ajouter à la rencontre', 'v', x.id) : ''}${montrer(x)}${btn('editnote', 'Modifier', '', x.id)}</div>` : ''}<div class="q-texte">${illus(x.image, '')}${x.texte ? `<div class="textenote">${texteNote(x.texte)}</div>` : ''}</div>${lisible ? Bestiaire.fiche(x) : mj ? part('Fiche', x.fiche) : ''}${mj && !(lisible && !x.fiche) ? part('Notes du MJ', x.secret) : ''}`;
+      return `${tete}${mj ? `<div class="rang enroule">${b ? btn('betemet', 'Ajouter à la rencontre', 'v', x.id) : ''}${montrer(x)}${btn('editnote', 'Modifier', '', x.id)}${x.repere ? btn('voirrepere', 'Voir sur la carte', '', x.id) + btn('repereote', 'Retirer de la carte', '', x.id) : ''}</div>` : ''}<div class="q-texte">${illus(x.image, '')}${x.texte ? `<div class="textenote">${texteNote(x.texte)}</div>` : ''}</div>${lisible ? Bestiaire.fiche(x) : mj ? part('Fiche', x.fiche) : ''}${mj && !(lisible && !x.fiche) ? part('Notes du MJ', x.secret) : ''}`;
     }
     const corps = r.g === 'objet' && !mj ? `<div class="resume">${Bulle.html(p, x, true)}</div>` : r.g === 'etat' ? paras(r.texte) : (r.g === 'sort' ? faits(x) : '') + paras(x.description);
     return `${tete}${mj && r.g !== 'etat' ? `<div class="rang enroule">${btn('donner', 'Donner', 'v', x.id)}${btn('edit', 'Modifier', '', x.id)}</div>` : ''}<div class="q-texte">${corps || '<p class="vide">Pas de description.</p>'}${mj && x.noteMJ ? `<h3>Note secrète</h3>${paras(x.noteMJ)}` : ''}</div>`;
@@ -72,6 +79,8 @@ const Ecrans = o => {
     const ligne = r => `<div class="q-r"><button class="n" data-a="mainouvre" data-v="${h(r.id)}">${h(r.nom)}<small>${h(r.g === 'bete' && Bestiaire.lire(r.x).fp ? `Puissance ${Bestiaire.lire(r.x).fp} · ${r.sous}` : r.sous)}</small></button>${!mj ? '' : r.g === 'bete' ? btn('betemet', 'Ajouter', '', r.id, `aria-label="Ajouter à la rencontre : ${h(r.nom)}"`) : r.g === 'note' ? montrer(r.x) : r.g === 'etat' ? '' : btn('donner', 'Donner', '', r.id, `aria-label="Donner : ${h(r.nom)}"`)}</div>`;
     const corps = () => genres.filter(([g]) => genre === 'tout' || g === genre).map(([g, t]) => {
       const l = L.filter(r => r.g === g && (!q || Import.plat(r.nom + ' ' + (r.aussi || '') + ' ' + r.sous).includes(q))).sort((a, b) => (q ? Import.plat(b.nom).includes(q) - Import.plat(a.nom).includes(q) : 0) || comparer(a.nom, b.nom)); if (!l.length) return '';
+      if (g === 'note' && genre === 'note' && !q) return dossiers().map(d => { // les notes se rangent par dossier, repliés chez le meneur
+        const m = l.filter(r => (r.x.dossier || 'Livres') === d), o = !mj || ui.ouverts.has('notes|' + d); return m.length ? `<button class="q-dos" data-a="dossier" data-v="${h(d)}" aria-expanded="${o}" ${mj ? '' : 'disabled'}>${h(d)} <span class="doux">${m.length}</span></button>${o ? m.map(ligne).join('') : ''}` : ''; }).join('');
       const max = genre === 'tout' ? 4 : 60;
       return (genre === 'tout' ? `<h3>${t} <span class="doux">${l.length}</span></h3>` : '') + l.slice(0, max).map(ligne).join('') + (l.length > max ? genre === 'tout' ? `<div class="q-r"><button class="n" data-a="maingenre" data-v="${g}"><small>Voir les ${l.length}</small></button></div>` : `<p class="petit doux">${l.length - max} de plus : précise ta recherche.</p>` : '');
     }).join('') || '<p class="vide">Rien trouvé.</p>';
