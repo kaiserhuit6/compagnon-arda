@@ -46,11 +46,16 @@ const Ecrans = o => {
   }
   const CENTRES = [['rencontre', 'Rencontre'], ['carte', 'Carte'], ['atlas', 'Atlas']];
   const cartes = () => D.etat.notes.filter(x => x.dossier === 'Cartes' && x.image).sort((a, b) => comparer(a.titre, b.titre));
-  const choixCarte = (L, c) => `<div class="q-puces">${L.map(x => `<button data-a="atlascarte" data-v="${h(x.id)}" class="${x === c ? 'on' : ''}" aria-pressed="${x === c}">${h(x.titre)}</button>`).join('')}</div>`;
+  // Un plan est une carte ouverte depuis un lieu (rubrique « plan » de la note du lieu). Sans lieu placé, il reste dans la liste du haut.
+  const portail = (L, c) => D.etat.notes.find(x => x.plan === c.id && x.repere && x.repere.carte !== c.id && L.some(k => k.id === x.repere.carte));
+  // Les plans qu'on n'a pas encore placés passent après les vraies cartes.
+  const estPlan = c => D.etat.notes.some(x => x.plan === c.id), premiere = L => L.find(x => !estPlan(x)) || L.find(x => !portail(L, x)) || L[0];
+  const choixCarte = (L, c) => { const p = portail(L, c); return p ? `<div class="q-puces"><button data-a="voirrepere" data-v="${h(p.id)}">‹ ${h(L.find(k => k.id === p.repere.carte).titre)}</button><button class="on" aria-current="true">${h(c.titre)}</button></div>` : rangCartes(L.filter(x => !portail(L, x)).sort((a, b) => estPlan(a) - estPlan(b)), c); };
+  const rangCartes = (L, c) => `<div class="q-puces">${L.map(x => `<button data-a="atlascarte" data-v="${h(x.id)}" class="${x === c ? 'on' : ''}" aria-pressed="${x === c}">${h(x.titre)}</button>`).join('')}</div>`;
   const zooms = () => `<div class="zooms">${btn('atlaszoom', '+', 'mini', '+', 'aria-label="Agrandir"')}${btn('atlaszoom', '−', 'mini', '-', 'aria-label="Réduire"')}${btn('atlaszoom', '⤢', 'mini', '0', 'aria-label="Toute la carte"')}</div>`;
   /* Les cartes du meneur, avec tous ses repères. Montrer une note montre aussi son repère, si la carte est montrée. */
   function atlas() {
-    const L = cartes(), c = L.find(x => x.id === ui.atlas) || L[0]; if (!c) return '<p class="vide">Pas encore de carte. Une carte est une note du dossier « Cartes », avec une image.</p>';
+    const L = cartes(), c = L.find(x => x.id === ui.atlas) || premiere(L); if (!c) return '<p class="vide">Pas encore de carte. Une carte est une note du dossier « Cartes », avec une image.</p>';
     ui.atlas = c.id; const pose = D.etat.notes.filter(x => x.repere?.carte === c.id), vus = pose.filter(x => x.visible).length, place = D.etat.notes.find(x => x.id === ui.aplacer), libres = D.etat.notes.filter(x => !x.repere && (x.dossier === 'Lieux' || x.dossier === 'Quêtes' || /^PNJ/.test(x.dossier || '')));
     return `<div class="q-atlas ${place ? 'a-place' : ''}"><div class="a-outils">${choixCarte(L, c)}<span class="g"></span>${place ? '' : `<span class="doux">${c.visible ? `${vus} lieu${vus > 1 ? 'x' : ''} sur ${pose.length} chez les joueurs` : 'Cachée aux joueurs'}</span>${btn('montrernote', c.visible ? 'Cacher la carte' : 'Montrer la carte', '', c.id)}`}${place ? `<span>Touche la carte pour placer <b>${h(place.titre)}</b></span>${btn('pasplacer', 'Annuler')}` : `<select id="aplacer" aria-label="Placer une note sur la carte"><option value="">Placer sur la carte…</option>${dossiers().map(d => { const l = libres.filter(x => x.dossier === d).sort((a, b) => comparer(a.titre, b.titre)); return l.length ? `<optgroup label="${h(d)}">${l.map(x => `<option value="${h(x.id)}">${h(x.titre)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select>`}</div>
       ${Atlas.html(c, claire(c.image), pose, ui.mainid, true)}${zooms()}</div>`;
@@ -67,12 +72,13 @@ const Ecrans = o => {
   const montrer = x => btn('montrernote', x.visible ? 'Cacher' : 'Montrer', '', x.id, `aria-label="${x.visible ? 'Cacher aux joueurs' : 'Montrer aux joueurs'} : ${h(x.titre)}"`);
   const paras = t => String(t || '').split('\n').filter(l => l.trim()).map(l => `<p>${h(l)}</p>`).join('');
   const faits = s => paras([['Incantation', s.incantation], ['Portée', s.portee], ['Composantes', s.composantes], ['Durée', s.duree], ['Dés', [s.degats, s.typeDegats].filter(Boolean).join(' ')]].filter(([, v]) => v).map(([t, v]) => `${t} : ${v}`).join('\n'));
+  const lePlan = x => { const c = x.plan && D.etat.notes.find(k => k.id === x.plan && k.image); return c ? btn('ouvreplan', 'Ouvrir le plan', 'v', x.id) : ''; };
   const surCarte = x => x.repere ? D.etat.notes.some(c => c.id === x.repere.carte) : x.dossier === 'Cartes' && !!x.image;
   function detail(r, mj, p) {
     const x = r.x, tete = `${btn('mainouvre', '‹ Retour')}<h3 class="q-titre">${h(r.nom)}</h3><p class="doux">${h(r.sous)}</p>`;
     if (r.g === 'bete' || r.g === 'note') {
       const b = mj && combat(x), lisible = b && Bestiaire.lire(x).lisible, part = (t, v) => v ? `<h3>${t}</h3><div class="textenote">${texteNote(v)}</div>` : '';
-      return `${tete}${mj ? `<div class="rang enroule">${b ? btn('betemet', 'Ajouter à la rencontre', 'v', x.id) : ''}${montrer(x)}${btn('editnote', 'Modifier', '', x.id)}${x.repere ? btn('voirrepere', 'Voir sur la carte', '', x.id) + btn('repereote', 'Retirer de la carte', '', x.id) : ''}</div>` : surCarte(x) && ui.vue !== 'atlas' ? `<div class="rang">${btn('voirrepere', x.repere ? 'Voir sur la carte' : 'Ouvrir la carte', '', x.id)}</div>` : ''}<div class="q-texte">${illus(x.image, '')}${x.texte ? `<div class="textenote">${texteNote(x.texte)}</div>` : ''}</div>${lisible ? Bestiaire.fiche(x) : mj ? part('Fiche', x.fiche) : ''}${mj && !(lisible && !x.fiche) ? part('Notes du MJ', x.secret) : ''}`;
+      return `${tete}${mj ? `<div class="rang enroule">${lePlan(x)}${b ? btn('betemet', 'Ajouter à la rencontre', 'v', x.id) : ''}${montrer(x)}${btn('editnote', 'Modifier', '', x.id)}${x.repere ? btn('voirrepere', 'Voir sur la carte', '', x.id) + btn('repereote', 'Retirer de la carte', '', x.id) : ''}</div>` : `<div class="rang enroule">${lePlan(x)}${surCarte(x) && ui.vue !== 'atlas' ? btn('voirrepere', x.repere ? 'Voir sur la carte' : 'Ouvrir la carte', '', x.id) : ''}</div>`}<div class="q-texte">${illus(x.image, '')}${x.texte ? `<div class="textenote">${texteNote(x.texte)}</div>` : ''}</div>${lisible ? Bestiaire.fiche(x) : mj ? part('Fiche', x.fiche) : ''}${mj && !(lisible && !x.fiche) ? part('Notes du MJ', x.secret) : ''}`;
     }
     const corps = r.g === 'objet' && !mj ? `<div class="resume">${Bulle.html(p, x, true)}</div>` : r.g === 'etat' ? paras(r.texte) : (r.g === 'sort' ? faits(x) : '') + paras(x.description);
     return `${tete}${mj && r.g !== 'etat' ? `<div class="rang enroule">${btn('donner', 'Donner', 'v', x.id)}${btn('edit', 'Modifier', '', x.id)}</div>` : ''}<div class="q-texte">${corps || '<p class="vide">Pas de description.</p>'}${mj && x.noteMJ ? `<h3>Note secrète</h3>${paras(x.noteMJ)}` : ''}</div>`;
@@ -105,7 +111,7 @@ const Ecrans = o => {
   const barreJoueur = p => `<header class="q-barre q-fixe"><h1>${h(p.nom || 'Sans nom')}</h1><span class="g"></span><button class="q-ouvre" data-a="mainplie">Connu</button><button data-a="tableau">Carte</button>${cartes().length ? '<button data-a="voiratlas">Atlas</button>' : ''}<button class="q-pasetroit" data-a="modifier">Modifier</button><button data-a="des">Dés</button><button data-a="sortir">Sortir</button></header>`;
   /* L'atlas du joueur : seulement les cartes et les lieux que le meneur a montrés. */
   function atlasJoueur() {
-    const L = cartes(), c = L.find(x => x.id === ui.atlas) || L[0], tete = `<header class="q-barre"><button data-a="accueil">‹ Ma fiche</button><h1 class="g">Atlas</h1><button data-a="tableau">Carte</button></header>`;
+    const L = cartes(), c = L.find(x => x.id === ui.atlas) || premiere(L), tete = `<header class="q-barre"><button data-a="accueil">‹ Ma fiche</button><h1 class="g">Atlas</h1><button data-a="tableau">Carte</button></header>`;
     if (!c) return `<div class="q-atlasj">${tete}<p class="vide" style="padding:20px">Le meneur n’a pas encore montré de carte.</p></div>`;
     ui.atlas = c.id; const l = D.etat.notes.filter(x => x.repere?.carte === c.id).sort((a, b) => comparer(a.titre, b.titre)), x = D.etat.notes.find(y => y.id === ui.mainid && y.id !== c.id);
     return `<div class="q-atlasj">${tete}<div class="q-deux"><div class="q-atlas">${L.length > 1 ? `<div class="a-outils">${choixCarte(L, c)}</div>` : ''}${Atlas.html(c, claire(c.image), l, ui.mainid)}${zooms()}</div>
