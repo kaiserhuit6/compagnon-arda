@@ -8,8 +8,9 @@ const Donnees = (() => {
   try { const t = localStorage.getItem(CLE); if (t) etat = { ...vide(), ...JSON.parse(t) }; }
   catch (e) { erreur = 'La sauvegarde de cet appareil est illisible. Une copie a été mise de côté.'; try { localStorage.setItem(CLE + '.illisible', localStorage.getItem(CLE)); } catch (x) { /* mémoire pleine */ } }
   const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-  let apres = () => {};
+  let apres = () => {}, fige = false; // fige : un autre onglet a pris la main, celui-ci n'écrit plus rien
   function garder(recu) {
+    if (fige) return true;
     try { localStorage.setItem(CLE, JSON.stringify(etat)); if (recu !== true) apres(); return true; }
     catch (e) { return false; }
   }
@@ -83,5 +84,5 @@ const Donnees = (() => {
     if (garder()) return true;
     etat = avant; return false;
   }
-  return { cle: CLE, set apres(f) { apres = f; }, mettreDeCote, get etat() { return etat; }, get erreur() { return erreur; }, id, garder, copie, nouveauPerso, importer, installer, exporter: () => JSON.stringify(etat, null, 1) };
+  return { cle: CLE, set apres(f) { apres = f; }, figer() { fige = true; }, mettreDeCote, get etat() { return etat; }, get erreur() { return erreur; }, id, garder, copie, nouveauPerso, importer, installer, exporter: () => JSON.stringify(etat, null, 1) };
 })();

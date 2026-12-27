@@ -7,7 +7,17 @@ const Ligne = (() => {
   try { const s = JSON.parse(localStorage.getItem(RANGE) || '{}'); L = { ...vierge(), ...s }; if (s.code && !s.tableau) L.depuis = 0; /* lien d’avant les notes ou le tableau : tout relire une fois */ } catch (e) { /* lien à refaire */ }
   // Une version d'avant le partage des notes les rangeait dans la bibliothèque : on relit la table.
   if (D.etat.biblio.some(b => b.type === 'note')) { D.etat.biblio = D.etat.biblio.filter(b => b.type !== 'note'); Object.keys(L.biblio).forEach(i => { if (i.startsWith('note:')) delete L.biblio[i]; }); L.depuis = 0; }
-  const garder = () => { try { localStorage.setItem(RANGE, JSON.stringify(L)); return true; } catch (e) { return false; } };
+  /* Deux onglets du même navigateur partagent la même mémoire. Au démarrage :
+     1. des données laissées par un autre accès (joueur, puis meneur) sont mises de côté et la table est relue ;
+     2. ce que la table connaît et qui manque ici est redemandé, jamais supprimé. */
+  let arrete = false;
+  if (L.code) {
+    if (D.etat.acces && L.moi && D.etat.acces !== L.moi) { D.mettreDeCote(); L = { ...vierge(), code: L.code, essai: L.essai, role: L.role, nom: L.nom, moi: L.moi }; }
+    const E = D.etat, la = l => new Set((l || []).map(x => x.id)); let trou = false;
+    [[L.fiches, la(E.persos)], [L.tableau, la(E.tableau)], ...(L.role === 'mj' ? [[L.biblio, la(E.biblio)], [L.notes, la(E.notes)]] : [])].forEach(([connus, ici]) => Object.keys(connus || {}).forEach(i => { if (!ici.has(i)) { delete connus[i]; trou = true; } }));
+    if (trou) L.depuis = 0;
+  }
+  const garder = () => { if (arrete) return true; try { localStorage.setItem(RANGE, JSON.stringify(L)); return true; } catch (e) { return false; } };
 
   /* Comparer et fusionner. L'ordre des rubriques ne compte pas : la base ne le garde pas. */
   const canon = x => Array.isArray(x) ? '[' + x.map(y => canon(y === undefined ? null : y)).join() + ']' : x && typeof x === 'object' ? '{' + Object.keys(x).filter(k => x[k] !== undefined).sort().map(k => JSON.stringify(k) + ':' + canon(x[k])).join() + '}' : JSON.stringify(x === undefined ? null : x);
@@ -147,7 +157,7 @@ const Ligne = (() => {
   async function lire(info) {
     for (let suite = true; suite;) {
       const r = await demander('arda_lire', { code: L.code, depuis: L.depuis });
-      L.role = r.role; L.nom = r.nom; L.moi = r.moi; if (tableauPret !== !!r.tableau) { tableauPret = !!r.tableau; info.change = true; }
+      L.role = r.role; L.nom = r.nom; L.moi = r.moi; if (D.etat.acces !== r.moi) { D.etat.acces = r.moi; D.garder(true); } if (tableauPret !== !!r.tableau) { tableauPret = !!r.tableau; info.change = true; }
       r.lignes.forEach(x => { if (recevoir(x, info.neufs)) info.change = true; });
       if (r.membres) membres = r.membres;
       L.depuis = r.fin; suite = r.suite;
@@ -190,7 +200,7 @@ const Ligne = (() => {
     }
   }
   async function synchro() {
-    if (!L.code) return;
+    if (!L.code || arrete) return;
     if (occupe) { encore = true; return; }
     occupe = true; clearTimeout(minuteur); const avant = etat, code = L.code, info = { neufs: [], change: false };
     try {
@@ -202,7 +212,7 @@ const Ligne = (() => {
     } catch (e) { etat = e.message === 'code_refuse' ? 'refuse' : 'attente'; if (info.change) D.garder(true); garder(); info.erreur = e; }
     finally {
       occupe = false; info.etat = avant !== etat; info.premier = false; rappel(info);
-      if (encore) { encore = false; synchro(); } else if (L.code && etat !== 'refuse') minuteur = setTimeout(synchro, document.hidden ? 20000 : etat === 'ok' ? (vif ? 1000 : 2500) : 6000);
+      if (arrete) return; if (encore) { encore = false; synchro(); } else if (L.code && etat !== 'refuse') minuteur = setTimeout(synchro, document.hidden ? 20000 : etat === 'ok' ? (vif ? 1000 : 2500) : 6000);
     }
   }
   let bientot = 0; const pousser = () => { if (L.code && pret) { clearTimeout(bientot); bientot = setTimeout(synchro, 250); } };
@@ -235,6 +245,8 @@ const Ligne = (() => {
   const appel = nom => async corps => { const r = await demander(nom, { code: L.code, ...corps }); await synchro(); return r; };
   const donner = async (de, vers, objet, nb) => { if (!await vider()) throw new Error('attente'); return appel('arda_donner')({ de, vers, objet, nb }); };
   function demarrer(f) {
+    // Un seul onglet actif par navigateur : le dernier ouvert prend la main, l'autre s'arrête net.
+    navigator.locks?.request(D.cle, { steal: true }, () => new Promise(() => {})).catch(() => { arrete = true; D.figer(); clearTimeout(minuteur); f({ arret: true, neufs: [] }); });
     rappel = f; D.apres = pousser; synchro();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) synchro(); }); addEventListener('online', synchro);
   }

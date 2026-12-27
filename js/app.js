@@ -801,6 +801,7 @@
   const enRoute = () => { if (route().vue !== 'accueil') return; const a = Ligne.relie ? chezSoi() : 'entree'; if (a !== 'entree') history.replaceState(null, '', '#/' + a); };
   let derniere = '';
   function dessiner() {
+    if (!$('#app')) return; // arrêté : ouvert dans un autre onglet
     if (Atlas.tire) return; // un repère ou la carte est sous le doigt : on redessine après
     const a = document.activeElement, cle = a?.dataset?.b ? `[data-r="${a.dataset.r}"][data-b="${a.dataset.b}"]` : a?.id ? '#' + a.id : a?.dataset?.a ? `[data-a="${a.dataset.a}"][data-v="${CSS.escape(a.dataset.v || '')}"]` : '';
     const sel = a && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
@@ -1167,6 +1168,7 @@
   function occupeEcran() { const a = document.activeElement; return gl || appui || attente || $('.tenue') || (a?.closest('#app, #modale') && (a.matches('select, [data-pv], #lien') || a.matches('input:not([type=checkbox]), textarea') && a.value !== a.defaultValue)); }
   setInterval(() => { if (!aRefaire || occupeEcran()) return; aRefaire = false; if (ui.modale && !['question', 'joueurs', 'relier', 'lien', 'rejoindre'].includes(ui.modale.t) && route().vue === 'perso' && !perso()) ui.modale = null; try { dessiner(); } catch (e) { ui.modale = null; dessiner(); } }, 300);
   function arrive(info) {
+    if (info.arret) { document.body.style.overflow = ''; document.body.innerHTML = `<main class="q-accueil"><div class="q-feuille"><h1>Compagnon</h1><p class="q-sous">Ouvert dans un autre onglet</p><p>Un seul onglet travaille à la fois, pour ne rien mélanger.</p><div class="q-code"><button class="btn v" id="reprendre">Reprendre ici</button></div></div></main>`; $('#reprendre').addEventListener('click', () => location.reload()); return; }
     if (info.premier) { if (Ligne.mj) { const neuf = !D.etat.rencontre; Rencontre.la(); if (D.installer(LIVRE) || neuf) D.garder(); } return; }
     if (info.change || info.etat || ui.modale?.t === 'joueurs') aRefaire = true;
     const neufs = D.etat.persos.filter(p => D.etat.repos[p.id] && !prets.has(p.id)); prets = new Set(Object.keys(D.etat.repos));
