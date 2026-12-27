@@ -60,6 +60,8 @@ const Donnees = (() => {
         if (s && Regles.prepares(p) > Regles.limitePrep(p)) s.prepare = false;
       });
       // Notes de campagne : secrets du MJ, installées sur le Mac seulement (fichier vidé pour tout autre appareil).
+      // Corrections d'une note déjà installée : seulement si le MJ n'a pas changé la rubrique entre-temps.
+      Object.entries(l.corrige || {}).forEach(([k, c]) => { const x = etat.notes.find(y => y.id === k); if (!x) return; let fait = 0; Object.entries(c).forEach(([r, [avant, apres]]) => { if ((x[r] || '') === avant) { x[r] = apres; fait = 1; } }); nb += fait; });
       (l.notes || []).forEach(x => { if (!etat.notes.some(y => y.id === x.id)) { etat.notes.push(copie(x)); nb++; } });
       etat.livres.push(l.cle);
     });
