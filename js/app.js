@@ -3,7 +3,7 @@
   const R = Regles, D = Donnees, n = R.n, S = R.signe;
   const $ = s => document.querySelector(s);
   const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const ui = { modale: null, mode: '', nb: 1, bonus: 0, filtre: 'objet', cherche: '', cat: '', rar: '', niv: '', classe: '', page: 1, tri: '', volet: 'persos', cherchenote: '', deplies: new Set(), ouverts: new Set(), nivs: {}, lances: {}, jet: null };
+  const ui = { modale: null, mode: '', nb: 1, bonus: 0, filtre: 'objet', cherche: '', cat: '', rar: '', niv: '', classe: '', page: 1, tri: '', volet: 'persos', cherchenote: '', cherchebete: '', fp: '', deplies: new Set(), ouverts: new Set(), nivs: {}, lances: {}, jet: null };
   const TYPES = { objet: 'Objets', sort: 'Sorts', capacite: 'Capacités', race: 'Races', classe: 'Classes', historique: 'Historiques' };
   const UN = { objet: 'un objet', sort: 'un sort', race: 'une race', classe: 'une classe', historique: 'un historique', capacite: 'une capacité' };
   const CATS = [['arme', 'Armes'], ['armure', 'Armures'], ['bouclier', 'Boucliers'], ['bijou', 'Bijoux'], ['vetement', 'Vêtements'], ['consommable', 'Consommables'], ['nourriture', 'Nourriture'], ['objet', 'Objets']];
@@ -473,12 +473,43 @@
     });
     vider(); return s;
   }
+  /* ---------- Bestiaire et compteur de rencontre (MJ seulement) ---------- */
+  const combat = x => Bestiaire.dedans([x]).length > 0;
+  const mesuresBete = x => { const f = Bestiaire.lire(x); return [f.fp && `Puissance ${f.fp}`, f.ca && `CA ${f.ca}`, f.pv && `${f.pv} PV`].filter(Boolean).join(' · '); };
+  function voletBestiaire() {
+    const q = Import.plat(ui.cherchebete).trim(), N = Bestiaire.dedans(D.etat.notes).sort((a, b) => a.titre.localeCompare(b.titre, 'fr'));
+    const ligne = x => `<div class="ligne">${image(x.image, x.titre)}<button class="g" style="text-align:left;min-height:44px" data-a="note" data-v="${h(x.id)}"><b>${h(x.titre)}</b><br><span class="petit doux">${h([q || ui.fp ? Bestiaire.famille(x) : '', mesuresBete(x) || 'Pas de fiche', x.visible && 'Visible par les joueurs'].filter(Boolean).join(' · '))}</span></button>${btn('betemet', 'Ajouter', '', x.id, `aria-label="Ajouter à la rencontre : ${h(x.titre)}"`)}</div>`;
+    const fps = [...new Set(N.map(x => Bestiaire.lire(x).fp).filter(Boolean))].sort((a, b) => Bestiaire.valeurFP(a) - Bestiaire.valeurFP(b));
+    const vus = N.filter(x => (!ui.fp || Bestiaire.lire(x).fp === ui.fp) && Import.plat(x.titre + ' ' + Bestiaire.famille(x)).includes(q));
+    const familles = [...new Set([...Bestiaire.FAMILLES, ...N.map(Bestiaire.famille)])];
+    return `<div class="colonne notes"><div class="rang"><h2 class="g">Bestiaire et PNJ</h2>${btn('nouvellebete', 'Nouvelle fiche', 'v')}</div>
+      <div class="rang"><input id="cherchebete" class="g" type="search" value="${h(ui.cherchebete)}" placeholder="Chercher une créature ou un PNJ" aria-label="Chercher une créature ou un PNJ" autocomplete="off">${champ('ui', 'fp', 'Puissance', { liste: fps.map(k => [k, k]), vide: 'Toutes' })}</div>
+      ${q || ui.fp ? `<p class="petit doux">${vus.length} fiche${vus.length > 1 ? 's' : ''}</p><div class="liste">${vus.map(ligne).join('')}</div>` : familles.map(d => { const l = N.filter(x => Bestiaire.famille(x) === d), o = ui.ouverts.has('bete|' + d); return l.length ? `<section><button class="rang dossier" data-a="famille" data-v="${h(d)}" aria-expanded="${o}"><h3 class="g">${h(d)}</h3><span class="doux">${l.length} ${o ? '▴' : '▾'}</span></button>${o ? `<div class="liste">${l.map(ligne).join('')}</div>` : ''}</section>` : ''; }).join('') || '<p class="vide">Aucune fiche pour l’instant.</p>'}</div>`;
+  }
+  function voletRencontre() {
+    const E = Rencontre.la(), l = Rencontre.ordre(), manque = D.etat.persos.some(p => !E.lignes.some(x => x.perso === p.id)), aLancer = l.some(x => x.note && x.init === null);
+    const ligne = x => {
+      const p = Rencontre.perso(x); if (x.perso && !p) return '';
+      const c = p && R.calculer(p), pv = p ? n(p.pv) : x.pv, max = p ? c.pvMax.total : x.pvMax, ca = p ? c.ca.total : x.ca, nom = h(p ? p.nom || 'Sans nom' : x.nom), ko = max !== null && n(pv) <= 0;
+      const etats = p ? etatsDe(p).map(e => h(e.nom)).join(', ') : '';
+      return `<div class="ligne ren ${x.id === E.tour ? 'tour' : ''} ${ko ? 'ko' : ''}" ${x.id === E.tour ? 'aria-current="true"' : ''}>
+        ${x.init === null ? btn('reninit', 'Init.', '', x.id, `aria-label="Lancer l’initiative : ${nom}"`) : `<input class="reni" inputmode="text" data-ren="${x.id}|init" value="${x.init}" aria-label="Initiative : ${nom}" autocomplete="off">`}
+        <div class="g"><button class="renn" data-a="renfiche" data-v="${x.id}"><b>${nom}</b></button><span class="petit doux">${[ca ? 'CA ' + ca : '', ko ? (p ? 'À terre' : 'Hors de combat') : '', etats].filter(Boolean).join(' · ')}</span><input class="renm" data-ren="${x.id}|memo" value="${h(x.memo)}" placeholder="états, concentration…" aria-label="Mémo : ${nom}" autocomplete="off"></div>
+        <div class="renpv">${btn('renpv', '−', 'mini', x.id + '|-1', `aria-label="Enlever 1 PV : ${nom}"`)}<label><input inputmode="text" data-ren="${x.id}|pv" value="${pv ?? ''}" placeholder="PV" aria-label="PV de ${nom} : écrire le total, ou +5, -8" autocomplete="off"><span class="petit doux">${max === null ? 'PV' : 'sur ' + max}${p && n(p.pvTemp) ? ` +${n(p.pvTemp)}` : ''}</span></label>${btn('renpv', '+', 'mini', x.id + '|1', `aria-label="Ajouter 1 PV : ${nom}"`)}</div>
+        ${btn('renote', '✕', 'mini', x.id, `aria-label="Retirer de la rencontre : ${nom}"`)}</div>`;
+    };
+    return `<div class="colonne notes rencontre"><div class="rang enroule"><h2 class="g">Rencontre${l.length ? ` <span class="doux">Round ${E.round}</span>` : ''}</h2>${l.length ? btn('rentour', 'Précédent', '', '-1') + btn('rentour', E.tour ? 'Suivant' : 'Commencer', 'v', '1') : ''}</div>
+      <div class="rang enroule">${manque ? btn('renpersos', 'Ajouter les personnages') : ''}${btn('volet', 'Ajouter des créatures', '', 'bestiaire')}${aLancer ? btn('renbetes', 'Initiative des créatures') : ''}${l.length ? btn('renfin', 'Terminer', 'r') : ''}</div>
+      ${l.length ? `<div class="liste">${l.map(ligne).join('')}</div>` : '<p class="vide">Quand un joueur lance son initiative sur sa fiche, il apparaît ici, à sa place.</p>'}</div>`;
+  }
+  // Volets du côté MJ. Pour en ajouter un : une ligne ici.
+  const VOLETS = [['persos', 'Personnages', voletPersos], ['rencontre', 'Rencontre', voletRencontre], ['bestiaire', 'Bestiaire', voletBestiaire], ['notes', 'Notes', () => voletNotes()]];
   const choixVolet = l => { const la = l.some(([k]) => k === ui.volet) ? ui.volet : 'persos'; return `<div class="puces choixvolet">${l.map(([k, t]) => `<button class="puce g ${la === k ? 'on' : ''}" data-a="volet" data-v="${k}" aria-pressed="${la === k}">${t}</button>`).join('')}</div>`; };
   const boutonVoir = x => btn('montrernote', x.visible ? 'Cacher' : 'Montrer', x.visible ? 'v' : '', x.id, `aria-label="${x.visible ? 'Cacher aux joueurs' : 'Montrer aux joueurs'} : ${h(x.titre)}"`);
   // Accueil d'un joueur : les notes que le MJ a montrées.
   const notesJoueur = () => Ligne.joueur && D.etat.notes.length ? cadre('Notes de campagne', `<div class="liste">${[...D.etat.notes].sort((a, b) => a.titre.localeCompare(b.titre, 'fr')).map(x => `<button class="ligne" data-a="note" data-v="${h(x.id)}">${image(x.image, x.titre)}<b class="g">${h(x.titre)}</b></button>`).join('')}</div>`) : '';
   function voletNotes() {
-    const N = D.etat.notes, q = Import.plat(ui.cherchenote).trim(), ligne = x => `<div class="ligne">${image(x.image, x.titre)}<button class="g" style="text-align:left;min-height:44px" data-a="note" data-v="${h(x.id)}"><b>${h(x.titre)}</b>${q || x.visible ? `<br><span class="petit doux">${[q && h(x.dossier), x.visible && 'Visible par les joueurs'].filter(Boolean).join('. ')}</span>` : ''}</button>${boutonVoir(x)}</div>`;
+    const N = D.etat.notes.filter(x => x.dossier !== 'Bestiaire'), q = Import.plat(ui.cherchenote).trim(), ligne = x => `<div class="ligne">${image(x.image, x.titre)}<button class="g" style="text-align:left;min-height:44px" data-a="note" data-v="${h(x.id)}"><b>${h(x.titre)}</b>${q || x.visible ? `<br><span class="petit doux">${[q && h(x.dossier), x.visible && 'Visible par les joueurs'].filter(Boolean).join('. ')}</span>` : ''}</button>${boutonVoir(x)}</div>`;
     const vus = N.filter(x => Import.plat([x.titre, x.dossier, x.texte, x.secret, x.fiche].join(' ')).includes(q));
     return `<div class="colonne notes"><div class="rang"><h2 class="g">Notes de campagne</h2>${btn('editnote', 'Nouvelle note', 'v')}</div>
       <input id="cherchenote" type="search" value="${h(ui.cherchenote)}" placeholder="Chercher dans les notes" aria-label="Chercher dans les notes" autocomplete="off">
@@ -487,7 +518,7 @@
   function vueBiblio() {
     const large = innerWidth >= 900, d = Mouvements.dernier, ferme = D.etat.tiroirFerme;
     return `<header class="barre">${btn('accueil', '‹', 'mini', '', 'aria-label="Retour"')}<h1>Côté MJ</h1>${btn('annuler', 'Annuler', '', '', d ? `title="${h(d)}"` : 'disabled')}${btn('edit', 'Créer', 'v')}</header>
-      ${large ? `<main class="page mj ${ferme ? 'ferme' : ''}"><div class="centre">${choixVolet([['persos', 'Personnages'], ['notes', 'Notes de campagne']])}${ui.volet === 'notes' ? voletNotes() : voletPersos()}</div>${ferme ? '<button class="languette" data-a="tiroir" aria-expanded="false"><span>‹ Bibliothèque</span></button>' : voletBiblio()}</main>` : `<main class="page">${choixVolet([['persos', 'Personnages'], ['notes', 'Notes'], ['biblio', 'Bibliothèque']])}${ui.volet === 'persos' ? voletPersos() : ui.volet === 'notes' ? voletNotes() : voletBiblio()}</main>`}`;
+      ${large ? `<main class="page mj ${ferme ? 'ferme' : ''}"><div class="centre">${choixVolet(VOLETS)}${(VOLETS.find(v => v[0] === ui.volet) || VOLETS[0])[2]()}</div>${ferme ? '<button class="languette" data-a="tiroir" aria-expanded="false"><span>‹ Bibliothèque</span></button>' : voletBiblio()}</main>` : `<main class="page">${choixVolet([...VOLETS, ['biblio', 'Bibliothèque']])}${ui.volet === 'biblio' ? voletBiblio() : (VOLETS.find(v => v[0] === ui.volet) || VOLETS[0])[2]()}</main>`}`;
   }
   function lignesPouvoirs(d) {
     const sorts = D.etat.biblio.filter(b => b.type === 'sort').map(b => [b.nom, b.nom]).sort((a, b) => a[1].localeCompare(b[1], 'fr'));
@@ -543,11 +574,13 @@
     note(m) {
       const x = D.etat.notes.find(y => y.id === m.id); if (!x) return ['Note', '<p class="vide">Cette note n’est plus là.</p>'];
       const part = (titre, v) => v ? `${titre ? `<h3 class="partnote">${titre}</h3>` : ''}<div class="textenote">${texteNote(v)}</div>` : '';
-      return [h(x.titre), `${x.image ? `<img class="imagenote" data-scelle="${h(x.image)}" ${claire(x.image) ? `src="${h(claire(x.image))}"` : 'hidden'} alt="">` : ''}<p class="petit doux">${h(x.dossier)}</p>${Ligne.joueur ? '' : `<div class="rang"><span class="g">${x.visible ? 'Visible par les joueurs' : 'Cachée aux joueurs'}<br><span class="petit doux">${x.texte ? 'Ils voient le titre, l’image et le texte.' : x.image ? 'Ils ne voient que le titre et l’image : le champ Texte est vide.' : 'Ils ne voient que le titre : il n’y a ni texte, ni image.'} Jamais les notes du MJ ni la fiche.</span></span>${boutonVoir(x)}</div>`}
-        ${part(Ligne.joueur ? '' : 'Texte', x.texte) + part('Notes du MJ', x.secret) + part('Fiche', x.fiche) || (Ligne.joueur ? '' : '<p class="vide">Pas de texte dans cette note.</p>')}${Ligne.joueur ? '' : `<div class="rang enroule">${btn('editnote', 'Modifier', '', x.id)}${btn('supprimernote', 'Supprimer', 'r', x.id)}</div>`}`];
+      const bete = !Ligne.joueur && combat(x), fiche = bete && Bestiaire.lire(x).lisible;
+      return [h(x.titre), `${x.image ? `<img class="imagenote ${bete ? 'bete' : ''}" data-scelle="${h(x.image)}" ${claire(x.image) ? `src="${h(claire(x.image))}"` : 'hidden'} alt="">` : ''}<p class="petit doux">${h(x.dossier)}</p>${Ligne.joueur ? '' : `<div class="rang"><span class="g">${x.visible ? 'Visible par les joueurs' : 'Cachée aux joueurs'}<br><span class="petit doux">${x.texte ? 'Ils voient le titre, l’image et le texte.' : x.image ? 'Ils ne voient que le titre et l’image : le champ Texte est vide.' : 'Ils ne voient que le titre : il n’y a ni texte, ni image.'} Jamais les notes du MJ ni la fiche.</span></span>${boutonVoir(x)}</div>`}
+        ${bete ? `<div class="rang enroule">${btn('beteinit', 'Initiative', 'v', x.id)}${btn('betemet', 'Ajouter à la rencontre', '', x.id)}</div>` : ''}
+        ${(fiche ? Bestiaire.fiche(x) : '') + part(Ligne.joueur ? '' : 'Texte', x.texte) + part('Notes du MJ', fiche && !x.fiche ? '' : x.secret) + (fiche ? '' : part('Fiche', x.fiche)) || (Ligne.joueur ? '' : '<p class="vide">Pas de texte dans cette note.</p>')}${Ligne.joueur ? '' : `<div class="rang enroule">${btn('editnote', 'Modifier', '', x.id)}${btn('supprimernote', 'Supprimer', 'r', x.id)}</div>`}`];
     },
     editnote(m) {
-      return [m.id ? 'Modifier la note' : 'Nouvelle note', `${champ('d', 'titre', 'Titre')}${champ('d', 'dossier', 'Dossier', { liste: dossiers().map(d => [d, d]) })}${champ('d', 'texte', 'Texte', { long: 1 })}${champ('d', 'secret', 'Notes du MJ', { long: 1 })}${champ('d', 'fiche', 'Fiche', { long: 1 })}
+      return [m.id ? 'Modifier la note' : 'Nouvelle note', `${champ('d', 'titre', 'Titre')}${champ('d', 'dossier', 'Dossier', { liste: dossiers().map(d => [d, d]) })}${m.d.dossier === 'Bestiaire' ? champ('d', 'famille', 'Famille', { liste: [...new Set([...Bestiaire.FAMILLES, m.d.famille].filter(f => f && f !== 'PNJ'))].map(f => [f, f]), vide: 'Aucune' }) : ''}${champ('d', 'texte', 'Texte', { long: 1 })}${champ('d', 'secret', 'Notes du MJ', { long: 1 })}${champ('d', 'fiche', 'Fiche', { long: 1 })}${String(m.d.fiche || '').trim() ? '' : `<div>${btn('modelefiche', 'Partir d’un modèle de fiche')}</div>`}
         <p class="petit doux">Un # en début de ligne fait un titre, un tiret fait une liste.</p><div class="rang fin">${btn('fermer', 'Annuler')}${btn('gardernote', 'Enregistrer', 'v')}</div>`];
     },
     montee(m) {
@@ -844,8 +877,8 @@
     const x = incanter(p, s); if (x) ui.lances[cle].faits[quoi] = true; return x;
   }
   // Journal de la table : ce que les joueurs lancent ou montrent. ligne.js l'envoie aux autres appareils : jamais de note secrète ici.
-  function annoncer(p, titre, sous, texte, message, defaire, sansRetour) {
-    const a = { id: D.id(), quand: Date.now(), perso: p.nom || 'Sans nom', titre, sous, texte: texte || '' };
+  function annoncer(p, titre, sous, texte, message, defaire, sansRetour, plus) {
+    const a = { id: D.id(), quand: Date.now(), perso: p.nom || 'Sans nom', titre, sous, texte: texte || '', ...plus };
     D.etat.table.unshift(a); D.etat.table.length = Math.min(50, D.etat.table.length);
     if (sansRetour) return maj();
     Mouvements.noter(message, () => { if (defaire?.() === false) return false; D.etat.table = D.etat.table.filter(x => x.id !== a.id); return true; });
@@ -980,7 +1013,24 @@
       annoncer(l.length > 1 ? { nom: 'Groupe' } : l[0], titre, faits.map(f => f.nom).join(', '), v === 'mange' ? 'Le groupe avait déjà mangé.' : (menu ? 'Provisions partagées\n' + menu : 'Personne n’a mangé.') + (manque ? '\nPas assez à manger\n' + faits.map(f => `${f.nom} : ${jours(f.faim)} sans manger${f.fatigue > 0 ? ', 1 niveau de fatigue' : ''}`).join('\n') : ''),
         `${titre} terminé${v === 'repas' ? ', provisions partagées' : ''}${manque ? (las.length ? `. Fatigue pour ${las.join(', ')}` : ', pas assez mangé') : ''}`, () => faits.forEach(f => { const q = D.etat.persos.find(x => x.id === f.id); if (q) { Object.assign(q, f.avant); R.rendreRepas(q, f.pris); } }));
     },
-    jet(v, el) { noter(v, R.lancer({ bonus: n(el.dataset.n), mode: ui.mode }), 20, 1); if (ui.modale?.t === 'detail') { ui.modale = null; dessiner(); } },
+    jet(v, el) { noter(v, R.lancer({ bonus: n(el.dataset.n), mode: ui.mode }), 20, 1); if (ui.modale?.t === 'detail' && v !== 'Initiative') { ui.modale = null; dessiner(); }
+      // L'initiative part à la table : le compteur de rencontre du MJ la reçoit et range le personnage.
+      if (v === 'Initiative' && perso()) { const p = perso(), total = ui.jet.total; if (ui.modale?.t === 'detail') ui.modale = null; annoncer(p, 'Initiative', String(total), '', '', null, true, { init: total, pid: p.id }); if (Rencontre.relever().length) maj(); } },
+    betejet(v, el) { noter(v, R.lancer({ bonus: n(el.dataset.n), mode: ui.mode }), 20, 1); },
+    betedes(v, el) { const d = R.formule(el.dataset.n); if (d) noter(v, R.lancer(d), d.faces, d.nb); },
+    famille(v) { const k = 'bete|' + v; ui.ouverts.has(k) ? ui.ouverts.delete(k) : ui.ouverts.add(k); dessiner(); },
+    nouvellebete() { ouvrir('editnote', { id: undefined, d: { titre: '', dossier: 'Bestiaire', famille: '', image: '', texte: '', secret: '', fiche: Bestiaire.MODELE } }); },
+    modelefiche() { ui.modale.d.fiche = Bestiaire.MODELE; dessiner(); },
+    betemet(v) { const x = D.etat.notes.find(y => y.id === v), l = Rencontre.ajouterBete(x); maj(); dire(`${l[0].nom} : dans la rencontre`); },
+    beteinit(v) { const x = D.etat.notes.find(y => y.id === v); if (!Rencontre.la().lignes.some(l => l.note === v)) Rencontre.ajouterBete(x); noter(x.titre + ' : initiative', Rencontre.lancerGroupe(v), 20, 1); maj(); },
+    rentour(v) { Rencontre.avancer(n(v)); maj(); $('.ren.tour')?.scrollIntoView({ block: 'nearest' }); },
+    renpersos() { D.etat.persos.forEach(Rencontre.ajouterPerso); maj(); },
+    renbetes() { Rencontre.lancerBetes().forEach(({ note, r }) => noter((D.etat.notes.find(x => x.id === note)?.titre || 'Créature') + ' : initiative', r, 20, 1)); maj(); },
+    reninit(v) { const l = Rencontre.la().lignes.find(x => x.id === v); if (l.note) noter((D.etat.notes.find(x => x.id === l.note)?.titre || l.nom) + ' : initiative', Rencontre.lancerGroupe(l.note), 20, 1); else { const r = R.lancer({ bonus: R.calculer(Rencontre.perso(l)).init.total }); l.init = r.total; noter(l.nom + ' : initiative', r, 20, 1); } maj(); },
+    renfiche(v) { const l = Rencontre.la().lignes.find(x => x.id === v); l.perso ? aller('perso/' + l.perso) : ouvrir('note', { id: l.note }); },
+    renpv(v) { const [id, k] = v.split('|'), l = Rencontre.la().lignes.find(x => x.id === id), p = Rencontre.perso(l); if (p) changerPV(n(k), p); else l.pv = Math.max(0, Math.min(l.pvMax ?? 9999, n(l.pv) + n(k))); maj(); },
+    renote(v) { Rencontre.oter(v); maj(); },
+    renfin() { demander('Terminer la rencontre ?', 'L’ordre et les PV des créatures sont effacés. Les fiches des personnages ne changent pas.', 'Terminer', () => { Rencontre.finir(); maj(); dire('Rencontre terminée'); }); },
     degats(v) { const a = R.calculer(perso()).attaques[n(v)], d = R.lireDes(a.de); if (!d) return; noter(a.nom + ' : dégâts', R.lancer({ ...d, bonus: a.bonusDegats }), d.faces, d.nb); },
     de(v) { const nb = Math.min(100, Math.max(1, Math.round(n(ui.nb)))), f = n(v); noter(`${nb}d${f}`, R.lancer({ nb, faces: f, bonus: n(ui.bonus), mode: ui.mode }), f, nb, null); dessiner(); $('.feuille').scrollTop = 0; },
     mode(v) { ui.mode = v; dessiner(); },
@@ -1022,7 +1072,10 @@
     passera(v) { const m = ui.modale, q = x => D.etat.persos.find(p => p.id === x); geste(Mouvements.passer(q(m.pid), q(v), m.liste, m.id)); },
     reprendre() { const m = ui.modale; geste(Mouvements.reprendre(D.etat.persos.find(p => p.id === m.pid), m.liste, m.id)); },
     annuler() { const r = Mouvements.annuler(); if (!r) return; if (ui.modale?.sort) ui.modale = null; D.etat.persos.forEach(bornePV); maj(); dire(r.ok ? 'Annulé. ' + r.texte : 'Impossible d’annuler : l’élément n’est plus là.'); },
-    importbiblio: () => choisirFichier('.csv,.json,.txt,text/csv,application/json', async f => { try { const r = Import.lire(await Import.texte(f)); r.elements.length ? ouvrir('import', r) : dire('Aucun élément trouvé dans ce fichier.'); } catch (e) { dire(e instanceof SyntaxError ? 'Ce fichier est abîmé ou incomplet.' : e.message); } }),
+    importbiblio: () => choisirFichier('.csv,.json,.txt,text/csv,application/json', async f => { try { const t = await Import.texte(f);
+      // Paquet préparé avec l'app (outils/paquet.py) : bibliothèque et fiches du MJ, ajoutées une seule fois.
+      if (/^\s*\{\s*"paquet"/.test(t)) { const l = JSON.parse(t).paquet, nb = D.installer(l); maj(); return dire(nb ? `${nb} éléments ajoutés` : 'Ce paquet est déjà installé.'); }
+      const r = Import.lire(t); r.elements.length ? ouvrir('import', r) : dire('Aucun élément trouvé dans ce fichier.'); } catch (e) { dire(e instanceof SyntaxError ? 'Ce fichier est abîmé ou incomplet.' : e.message); } }),
     modele: () => telecharger('modele-bibliotheque.csv', Import.modele(), 'text/csv'),
     importe(v) {
       const B = D.etat.biblio, ajoutes = [], remplaces = [];
@@ -1064,9 +1117,10 @@
   function occupeEcran() { const a = document.activeElement; return gl || appui || attente || $('.tenue') || (a?.closest('#app, #modale') && (a.matches('select, [data-pv], #lien') || a.matches('input:not([type=checkbox]), textarea') && a.value !== a.defaultValue)); }
   setInterval(() => { if (!aRefaire || occupeEcran()) return; aRefaire = false; if (ui.modale && !['question', 'joueurs', 'relier', 'lien', 'rejoindre'].includes(ui.modale.t) && route().vue === 'perso' && !perso()) ui.modale = null; try { dessiner(); } catch (e) { ui.modale = null; dessiner(); } }, 300);
   function arrive(info) {
-    if (info.premier) { if (Ligne.mj && D.installer(LIVRE)) D.garder(); return; }
+    if (info.premier) { if (Ligne.mj) { const neuf = !D.etat.rencontre; Rencontre.la(); if (D.installer(LIVRE) || neuf) D.garder(); } return; }
     if (info.change || info.etat || ui.modale?.t === 'joueurs') aRefaire = true;
     const neufs = D.etat.persos.filter(p => D.etat.repos[p.id] && !prets.has(p.id)); prets = new Set(Object.keys(D.etat.repos));
+    if (Ligne.mj) { const inits = Rencontre.relever(); if (inits.length) { D.garder(); aRefaire = true; dire('Initiative : ' + inits.join(', ')); } }
     if (Ligne.mj && neufs.length) { if (ui.modale?.t === 'reposlong' && ui.modale.etape !== 2) ui.modale.prets = [...new Set([...ui.modale.prets, ...neufs.map(p => p.id)])]; dire(neufs.map(p => p.nom || 'Sans nom').join(', ') + (neufs.length > 1 ? ' : prêts à dormir' : ' : prêt à dormir')); }
     if (Ligne.joueur && info.neufs.length) dire([['Reçu : ', info.neufs.filter(x => x.nom).map(x => x.nom)], ['Note du MJ, à lire sur l’accueil : ', info.neufs.filter(x => x.note).map(x => x.note)]].filter(([, l]) => l.length).map(([t, l]) => t + l.join(', ')).join('. '));
     else if (info.corrige && Ligne.joueur) dire('Seul le MJ peut ajouter ou modifier un objet.');
@@ -1161,6 +1215,13 @@
   document.addEventListener('change', e => {
     const el = e.target;
     if (el.dataset.pv) return saisirPV(el);
+    if (el.dataset.ren) { // compteur de rencontre : initiative, mémo, PV (« 12 » fixe, « -8 » blesse, « +5 » soigne)
+      const [id, k] = el.dataset.ren.split('|'), l = Rencontre.la().lignes.find(x => x.id === id), t = el.value.replace(/\s/g, '').replace(/[−–]/g, '-'), x = /^([+-]?)(\d{1,4})$/.exec(t); if (!l) return;
+      if (k === 'memo') l.memo = el.value.trim();
+      else if (k === 'init') l.init = t === '' ? null : x ? n(t) : l.init;
+      else if (x) { const p = Rencontre.perso(l); if (p) { if (x[1]) changerPV(n(t), p); else { const avant = n(p.pv); p.pv = Math.min(R.calculer(p).pvMax.total, n(t)); if (p.pv > avant) p.mort = { s: 0, e: 0 }; } } else if (l.pvMax === null) l.pv = l.pvMax = n(x[2]); else l.pv = Math.max(0, Math.min(l.pvMax, x[1] ? n(l.pv) + n(t) : n(t))); }
+      D.garder(); return redessiner(el);
+    }
     if (el.dataset.a2 === 'origine') {
       const p = perso(), b = D.etat.biblio.find(x => x.id === el.value), o = lire(p, el.dataset.chemin);
       if (b) { Object.assign(o, { nom: b.nom, libId: b.id, data: donneesPubliques(b) }); if (b.type === 'classe') { o.de = n(b.de) || 8; o.sousClasse = ''; } } else { delete o.libId; delete o.data; }
@@ -1192,8 +1253,8 @@
   document.addEventListener('pointerdown', () => { appui = true; }, true);
   ['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, leve, true)); addEventListener('blur', leve);
   document.addEventListener('focusout', () => { if (attente) setTimeout(finSaisie); });
-  document.addEventListener('input', e => { if (e.target.id === 'cherchenote') { ui.cherchenote = e.target.value; const s = e.target.selectionStart; dessiner(); $('#cherchenote').setSelectionRange(s, s); } if (e.target.id === 'cherche') { ui.cherche = e.target.value; const s = e.target.selectionStart; dessiner(); $('#cherche').setSelectionRange(s, s); } });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && gl) return lacher(false); if (e.key === 'Escape' && ui.modale) A.fermer(); if (e.key === 'Enter' && e.target.matches('input[data-b]')) e.target.blur(); });
+  document.addEventListener('input', e => { if (e.target.id === 'cherchenote') { ui.cherchenote = e.target.value; const s = e.target.selectionStart; dessiner(); $('#cherchenote').setSelectionRange(s, s); } if (e.target.id === 'cherchebete') { ui.cherchebete = e.target.value; const s = e.target.selectionStart; dessiner(); $('#cherchebete').setSelectionRange(s, s); } if (e.target.id === 'cherche') { ui.cherche = e.target.value; const s = e.target.selectionStart; dessiner(); $('#cherche').setSelectionRange(s, s); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && gl) return lacher(false); if (e.key === 'Escape' && ui.modale) A.fermer(); if (e.key === 'Enter' && e.target.matches('input[data-b],input[data-ren]')) e.target.blur(); });
   // « Nouveau » disparaît quand on quitte la rubrique où l'élément a été vu.
   let vue = route();
   addEventListener('hashchange', () => {
@@ -1206,6 +1267,7 @@
   const reduit = () => document.documentElement.style.setProperty('--z', Math.min(1, innerWidth / 980)); reduit();
   let grand = taille(); addEventListener('resize', () => { reduit(); lacher(false); const g = taille(); if (g !== grand) { grand = g; dessiner(); } });
   if (!Ligne.relie && D.installer(LIVRE) && !D.garder()) D.etat.livres = [];
+  if (!Ligne.relie) Rencontre.la();
   dessiner(); if (D.erreur) dire(D.erreur);
   Ligne.demarrer(arrive); lienOuvert();
 })();

@@ -2,7 +2,7 @@
    L'appareil garde toujours sa propre copie. Ce fichier envoie ce qui a changé et reçoit le reste. */
 const Ligne = (() => {
   const D = Donnees, BASE = 'https://ihknwmcoptddqfitiwyu.supabase.co', CLE = 'sb_publishable_TTppzumKTc9_DXpf8SXlSQ_74vhV_AQ';
-  const RANGE = D.cle + '.ligne', vierge = () => ({ code: '', essai: '', role: '', nom: '', moi: '', depuis: 0, fiches: {}, biblio: {}, table: {}, livres: null, notes: {}, montrees: {}, tableau: {} });
+  const RANGE = D.cle + '.ligne', vierge = () => ({ code: '', essai: '', role: '', nom: '', moi: '', depuis: 0, fiches: {}, biblio: {}, table: {}, livres: null, notes: {}, montrees: {}, tableau: {}, rencontre: null });
   let L = vierge(), etat = '', membres = [], occupe = false, encore = false, minuteur = 0, rappel = () => {}, pret = false, tableauPret = false, vif = false;
   try { const s = JSON.parse(localStorage.getItem(RANGE) || '{}'); L = { ...vierge(), ...s }; if (s.code && !s.tableau) L.depuis = 0; /* lien d’avant les notes ou le tableau : tout relire une fois */ } catch (e) { /* lien à refaire */ }
   // Une version d'avant le partage des notes les rangeait dans la bibliothèque : on relit la table.
@@ -103,6 +103,11 @@ const Ligne = (() => {
       if (x.s) delete E.repos[x.i]; else E.repos[x.i] = true; return true;
     }
     if (x.g === 'reglage' && x.i === 'livres') { L.livres = { v: x.v, d: x.d }; E.livres = [...new Set([...(E.livres || []), ...(x.d.l || [])])]; }
+    if (x.g === 'reglage' && x.i === 'rencontre') { // compteur de rencontre : seulement entre les appareils du MJ
+      if (L.rencontre && x.v <= L.rencontre.v) return false;
+      const t = D.copie(fusion(L.rencontre?.d, E.rencontre || undefined, x.d)); L.rencontre = { v: x.v, d: x.d };
+      if (egal(t, E.rencontre)) return false; E.rencontre = t; return true;
+    }
     // Notes de campagne : genre « reglage », le seul que la base n'envoie jamais à un joueur.
     if (x.g === 'reglage' && x.i.startsWith('note:')) {
       const id = x.i.slice(5), k = E.notes.findIndex(y => y.id === id), b = L.notes[id];
@@ -134,6 +139,7 @@ const Ligne = (() => {
       Object.keys(L.notes).filter(i => !notes.has(i)).forEach(i => l.push({ g: 'reglage', i: 'note:' + i, v: L.notes[i].v, s: true }));
       const vues = new Set(); E.notes.filter(x => x.visible).forEach(x => { const d = publique(x); vues.add(x.id); if (L.montrees[x.id] !== somme(canon(d))) l.push({ g: 'biblio', i: 'note:' + x.id, d }); });
       Object.keys(L.montrees).filter(i => !vues.has(i)).forEach(i => l.push({ g: 'biblio', i: 'note:' + i, s: true }));
+      if (E.rencontre && !egal(E.rencontre, L.rencontre?.d)) l.push({ g: 'reglage', i: 'rencontre', v: L.rencontre?.v || 0, d: E.rencontre });
       if (!egal([...(E.livres || [])].sort(), [...(L.livres?.d.l || [])].sort())) l.push({ g: 'reglage', i: 'livres', v: L.livres?.v || 0, d: { l: E.livres || [] } });
     }
     return l;
@@ -176,6 +182,7 @@ const Ligne = (() => {
           else if (r.g === 'table') { if (r.s) delete L.table[r.i]; else L.table[r.i] = 1; }
           else if (r.g === 'repos') L.repos = { ...(L.repos || {}), [r.i]: !r.s };
           else if (r.g === 'reglage' && r.i === 'livres') L.livres = { v: r.v, d: x.d };
+          else if (r.g === 'reglage' && r.i === 'rencontre') L.rencontre = { v: r.v, d: x.d };
           else if (r.g === 'reglage') { if (r.s) delete L.notes[r.i.slice(5)]; else L.notes[r.i.slice(5)] = { v: r.v, d: r.d || x.d }; }
         });
       }
