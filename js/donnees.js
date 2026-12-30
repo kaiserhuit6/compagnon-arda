@@ -1,5 +1,5 @@
 /* Sauvegarde de cet appareil. Tout passe par cet objet ; ligne.js envoie ensuite les changements à la table. */
-const VERSION = 'bêta 0.9'; // à changer avec VERSIONS.md à chaque version publiée
+const VERSION = 'bêta 0.95'; // à changer avec VERSIONS.md à chaque version publiée
 const Donnees = (() => {
   // « ?appareil=nom », sur le Mac seulement : un deuxième appareil pour essayer, sans toucher aux vraies données.
   const essai = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).get('appareil');

@@ -5,7 +5,7 @@ const Rencontre = (() => {
   const D = Donnees, R = Regles, n = R.n;
   const annonces = () => D.etat.table.filter(a => a.init !== undefined).map(a => a.id);
   // Les jets d'initiative déjà au journal quand la rencontre commence ne comptent pas.
-  const neuve = () => ({ round: 1, tour: '', vus: annonces(), lignes: [] });
+  const neuve = () => ({ id: D.id(), round: 1, tour: '', vus: annonces(), lignes: [] });
   const la = () => D.etat.rencontre || (D.etat.rencontre = neuve());
   const perso = l => l.perso && D.etat.persos.find(p => p.id === l.perso);
   const sonne = l => !l.perso && l.pvMax !== null && n(l.pv) <= 0; // une créature à 0 PV ne joue plus
@@ -42,6 +42,8 @@ const Rencontre = (() => {
     const faits = neufs.map(a => { const p = D.etat.persos.find(x => x.id === a.pid); if (!p) return null; const l = ajouterPerso(p); l.init = n(a.init); return `${l.nom} ${l.init}`; }).filter(Boolean);
     E.vus = [...new Set([...E.vus, ...neufs.map(a => a.id)])].filter(id => D.etat.table.some(a => a.id === id)); return faits;
   }
+  // Multiplicateur du meneur (demande du MJ) : dégâts des joueurs sur les créatures, le temps d'un combat. Appliqué dans Jeu.relever ; les joueurs ne le voient pas.
+  const MULTS = [1, 1.25, 1.5, 2, 3, 4, 5], choixMult = () => { const m = n(la().mult) || 1; return `<label class="r-mult ${m > 1 ? 'on' : ''}" title="Dégâts des joueurs sur les créatures. Les joueurs ne le voient pas."><span>Dégâts joueurs</span><select data-mult aria-label="Multiplicateur des dégâts des joueurs">${MULTS.map(x => `<option value="${x}" ${x === m ? 'selected' : ''}>× ${String(x).replace('.', ',')}</option>`).join('')}</select></label>`; };
   const finir = () => { D.etat.rencontre = neuve(); };
-  return { la, ordre, perso, sonne, ajouterPerso, ajouterBete, lancerGroupe, lancerBetes, avancer, oter, relever, finir };
+  return { la, ordre, perso, sonne, ajouterPerso, ajouterBete, lancerGroupe, lancerBetes, avancer, oter, relever, finir, choixMult };
 })();

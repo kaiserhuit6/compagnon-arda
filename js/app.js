@@ -224,7 +224,7 @@
     return `${l ? `<div class="liste">${l}</div>` : '<p class="vide">Aucune capacité.</p>'}<div class="rang enroule outilsliste">${btn('ranger', 'Organiser', '', 'capa')}${btn('editcapa', 'Ajouter')}${nbc ? `<span class="petit doux">${nbc} masquée${nbc > 1 ? 's' : ''}</span>` : ''}</div>`;
   }
   const heure = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  const lignesTable = nb => D.etat.table.slice(0, nb).map(a => depli('t|' + a.id, { titre: `${a.perso} : ${a.titre}`, sous: h([heure(a.quand), a.sous].filter(Boolean).join(' · ')), corps: () => `<p class="nb">${h(a.texte) || 'Pas de description.'}</p>` })).join('');
+  const lignesTable = nb => D.etat.table.slice(0, nb).map(a => depli('t|' + a.id, { titre: `${a.perso} : ${a.mot ? a.texte.slice(0, 80) : a.titre}`, sous: h([heure(a.quand), a.sous].filter(Boolean).join(' · ')), corps: () => `<p class="nb">${h(a.texte) || 'Pas de description.'}</p>` })).join('');
   function blocBio(p) {
     return [cadre('', `<div class="grandportrait">${image(p.portrait, p.nom)}${btn('portrait', p.portrait ? 'Changer le portrait' : 'Ajouter un portrait', 'v')}${Ligne.joueur ? `<span class="q-etroit">${btn('modifier', 'Modifier ma fiche')}</span>` : ''}</div>`, 'Apparence'), cadre('', champ('p', 'notes', 'Histoire et notes personnelles', { long: 1 }), 'Biographie') + blocTraits(p)];
   }
@@ -265,10 +265,9 @@
         ${orne('Compétences', R.COMPETENCES.map(([k, nom]) => comp(nom, c.comp[k], 'comp', k)).join('') + c.compMaison.map((m, i) => comp(m.nom, m, 'compmaison', i)).join(''), 'livre')}
         <div class="chiffres4">${chiffre('ca', 'bouclier', c.ca.total, 'CA')}${chiffre('passive', 'medaille passi', c.passive.total, 'Perception passive')}</div>
         <div class="droite2">${orne('Points de vie', pv + `<div class="fatigue"><span class="leg">Fatigue</span>${fatigue}</div>`, 'pvs')}<div class="vif2">${chiffre('init', 'medaille initi', S(c.init.total), 'Initiative')}${chiffre('vitesse', 'orne vites', String(c.vitesse.total).replace('.', ',') + ' m', 'Vitesse')}</div></div>
-        ${R.peutMonter(p) ? `<div class="monter">${btn('montee', 'Montée de niveau', 'v')}</div>` : ''}
+        <div class="sousportrait">${R.peutMonter(p) ? `<div class="monter">${btn('montee', 'Montée de niveau', 'v')}</div>` : ''}${orne('Attaques', att + attSorts || '<p class="vide">Aucune arme en main.</p>', 'attaques')}</div>
       </div>
-      <div class="bas deuxcol">${orne('Attaques', att + attSorts || '<p class="vide">Aucune arme en main.</p>')}${orne('Capacités', blocCapa(p), 'capas')}</div>
-      <div class="bas deuxcol">${orne('Maîtrises et langues', blocMaitrises(p))}${orne('Repos et compteurs', blocRepos(p), 'repos')}</div>
+      <div class="bas deuxcol">${orne('Capacités', blocCapa(p), 'capas')}<div class="pile">${orne('Maîtrises et langues', blocMaitrises(p))}${orne('Repos et compteurs', blocRepos(p), 'repos')}</div></div>
     </div>`;
   }
   /* Inventaire : le mannequin entouré de ses cases. [emplacement, distance au milieu, point visé sur le mannequin]. */
@@ -801,7 +800,7 @@
   const enRoute = () => { if (route().vue !== 'accueil') return; const a = Ligne.relie ? chezSoi() : 'entree'; if (a !== 'entree') history.replaceState(null, '', '#/' + a); };
   const liensJeu = { change: () => maj(), degats: (p, v) => changerPV(-v, p), dire: t => dire(t), claire, confirmer: (t, x, f) => demander(t, x, 'Supprimer', () => { ui.modale = null; f(); }),
     fichier: f => choisirFichier('image/*', x => reduire(x, 2200).then(u => f(u, x.name.replace(/\.[^.]+$/, '').slice(0, 60)), () => dire('Cette image ne s’ouvre pas.'))),
-    fiche: p => p.perso ? A.ouvrir(p.perso) : A.repere(p.note) };
+    fiche: p => p.perso ? A.ouvrir(p.perso) : A.repere(p.note), visee: () => J.bas(), menu: (x, y) => { const r = menuPour($('.j-toile'), x, y); if (r) Menu.montrer(x, y, ...r); } };
   let derniere = '';
   function dessiner() {
     if (!$('#app')) return; // arrêté : ouvert dans un autre onglet
@@ -815,8 +814,9 @@
     bulle.hidden = true;
     const ecranMJ = route().vue === 'mj' && !Ligne.joueur, defiles = [...document.querySelectorAll('[data-defile]')].map(e => [e.dataset.defile, e.scrollTop]); Atlas.retenir();
     document.body.classList.toggle('ecranmj', ecranMJ); document.body.classList.toggle('q-docke', Ligne.joueur && route().vue === 'perso' && !D.etat.connuFerme);
-    const surTableau = route().vue === 'tableau' || ecranMJ && ui.centre === 'carte', surJeu = route().vue === 'jeu' && Ligne.joueur || ecranMJ && ui.centre === 'table'; Ligne.vif = surTableau || surJeu || !Ligne.joueur && !!Jeu.active();
-    if (ecranMJ && (surTableau && $('.q-mj #tableau') || surJeu && $('.q-mj #jeu'))) { // la carte reste en place, tout ce qui l'entoure est refait
+    const nouveau = J.actif(); document.body.classList.toggle('n-plein', nouveau); if (nouveau) { J.dessiner(); document.body.classList.remove('q-docke'); document.documentElement.style.setProperty('--jets', $('#n-ecran.sanschat') ? '0px' : '310px'); }
+    const surTableau = nouveau ? !!$('#tableau') : route().vue === 'tableau' || ecranMJ && ui.centre === 'carte', surJeu = nouveau ? !!$('#jeu') : route().vue === 'jeu' && Ligne.joueur || ecranMJ && ui.centre === 'table'; Ligne.vif = surTableau || surJeu || !Ligne.joueur && !!Jeu.active();
+    if (nouveau) { if (surTableau) Tableau.rafraichir(); } else if (ecranMJ && (surTableau && $('.q-mj #tableau') || surJeu && $('.q-mj #jeu'))) { // la carte reste en place, tout ce qui l'entoure est refait
       const t = document.createElement('div'); t.innerHTML = E.mj(); ['.q-barre', '.q-groupe', '.q-main', '.q-journal', '.q-bas'].forEach(k => $(k).replaceWith(t.querySelector(k))); ['.q-plan', '.q-centre'].forEach(k => { $(k).className = t.querySelector(k).className; }); if (surTableau) Tableau.rafraichir();
     } else if (route().vue === 'tableau' && Ligne.tableauPret && $('.vuetableau #tableau')) Tableau.rafraichir(); // jamais refait en entier : un trait peut être en cours
     else if (surJeu && $('.vuejeu #jeu')) { /* la table se redessine seule */ }
@@ -868,6 +868,8 @@
     D.etat.jets.unshift(ui.jet); D.etat.jets.length = Math.min(10, D.etat.jets.length); D.garder();
     if ($('.q-journal')) $('.q-journal').innerHTML = E.journal();
     if (suite) carteJet(suite);
+    // À la table, tout le monde voit les jets des joueurs. L'initiative et les coups jugés par le meneur ont leur propre ligne.
+    if (Ligne.joueur && J.actif() && !suite?.muet && nom !== 'Initiative') { const x = ui.jet; D.etat.table.unshift({ id: D.id(), quand: x.quand, perso: J.moi().nom || 'Sans nom', titre: nom, sous: String(x.total), texte: x.detail, jet: true }); D.etat.table.length = Math.min(50, D.etat.table.length); D.garder(); J.chat(); }
   }
   const VIERGE = { pouvoir: { nom: '', texte: '', sorts: [{ nom: '' }] }, effet: { cible: '', val: 1, condition: '' }, maitrise: { type: 'Langue', nom: '' }, capacite: { nom: '', niveau: 1, texte: '', effets: [] }, sousClasse: { nom: '' }, compteur: { nom: '', val: 1, max: 1, recharge: 'long' }, comp: { nom: '', carac: 'for', maitrise: 1 } };
 
@@ -1173,7 +1175,7 @@
   }
   // Un changement venu d'un autre appareil attend que la saisie, le clic ou le glissement en cours soit fini.
   let aRefaire = false, prets = new Set(Object.keys(D.etat.repos));
-  function occupeEcran() { const a = document.activeElement; return gl || appui || attente || $('.tenue') || (a?.closest('#app, #modale') && (a.matches('select, [data-pv], #lien') || a.matches('input:not([type=checkbox]), textarea') && a.value !== a.defaultValue)); }
+  function occupeEcran() { const a = document.activeElement; return gl || appui || attente || $('.tenue') || (a?.closest('#app, #modale') && !a.matches('[data-libre]') && (a.matches('select, [data-pv], #lien') || a.matches('input:not([type=checkbox]), textarea') && a.value !== a.defaultValue)); }
   setInterval(() => { if (!aRefaire || occupeEcran()) return; aRefaire = false; if (ui.modale && !['question', 'joueurs', 'relier', 'lien', 'rejoindre'].includes(ui.modale.t) && route().vue === 'perso' && !perso()) ui.modale = null; try { dessiner(); } catch (e) { ui.modale = null; dessiner(); } }, 300);
   function arrive(info) {
     if (info.arret) { document.body.style.overflow = ''; document.body.innerHTML = `<main class="q-accueil"><div class="q-feuille"><h1>Compagnon</h1><p class="q-sous">Ouvert dans un autre onglet</p><p>Un seul onglet travaille à la fois, pour ne rien mélanger.</p><div class="q-code"><button class="btn v" id="reprendre">Reprendre ici</button></div></div></main>`; $('#reprendre').addEventListener('click', () => location.reload()); return; }
@@ -1181,9 +1183,9 @@
     if (info.change || info.etat || ui.modale?.t === 'joueurs') aRefaire = true;
     const neufs = D.etat.persos.filter(p => D.etat.repos[p.id] && !prets.has(p.id)); prets = new Set(Object.keys(D.etat.repos));
     if (Ligne.mj) { const inits = Rencontre.relever(); if (inits.length) { D.garder(); aRefaire = true; dire('Initiative : ' + inits.join(', ')); } }
-    if (!Ligne.joueur) { const dits = Jeu.relever(); if (dits) { D.garder(); aRefaire = true; if (dits.length) dire(dits.join('. ')); } }
+    if (!Ligne.joueur) { const a = Jeu.relever(), b = Tour.relever(), dits = [...(a || []), ...(b || [])]; if (a || b) { D.garder(); aRefaire = true; if (dits.length) dire(dits.join('. '), !!a?.retour && !b?.length); } }
     if (Ligne.mj && neufs.length) { if (ui.modale?.t === 'reposlong' && ui.modale.etape !== 2) ui.modale.prets = [...new Set([...ui.modale.prets, ...neufs.map(p => p.id)])]; dire(neufs.map(p => p.nom || 'Sans nom').join(', ') + (neufs.length > 1 ? ' : prêts à dormir' : ' : prêt à dormir')); }
-    if (Ligne.joueur && info.neufs.some(x => x.scene)) dire('Le meneur ouvre une scène : bouton « Table ».');
+    if (Ligne.joueur && info.neufs.some(x => x.scene)) dire('Le meneur ouvre une scène.');
     else if (Ligne.joueur && info.neufs.length) dire([['Reçu : ', info.neufs.filter(x => x.nom).map(x => x.nom)], ['Note du MJ, à lire dans « Ce que je connais » : ', info.neufs.filter(x => x.note && !x.lieu).map(x => x.note)], ['Sur l’atlas : ', info.neufs.filter(x => x.lieu).map(x => x.note)]].filter(([, l]) => l.length).map(([t, l]) => t + l.join(', ')).join('. '));
     else if (info.corrige && Ligne.joueur) dire('Seul le MJ peut ajouter ou modifier un objet.');
     else if (info.etat && Ligne.etat !== 'ok' && Ligne.relie) dire(ETATS_LIGNE[Ligne.etat]);
@@ -1272,12 +1274,14 @@
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-a]'); if (!el || el.disabled) return;
     if (el.dataset.a === 'voile') { if (e.target === el && !['edit', 'editnote'].includes(ui.modale.t)) A.fermer(); return; }
+    if (J.actif() && J.clic(el.dataset.a, el.dataset.v, el)) return;
     A[el.dataset.a]?.(el.dataset.v, el);
   });
   document.addEventListener('change', e => {
     if (e.target.id === 'aplacer') { ui.aplacer = e.target.value; return dessiner(); }
     const el = e.target;
     if (el.dataset.pv) return saisirPV(el);
+    if ('mult' in el.dataset) { Rencontre.la().mult = n(el.value) || 1; maj(); return dire(n(el.value) > 1 ? `Dégâts des joueurs sur les créatures : × ${el.value.replace('.', ',')}` : 'Dégâts des joueurs : normaux'); }
     if (el.dataset.ren) { // compteur de rencontre : initiative, mémo, PV (« 12 » fixe, « -8 » blesse, « +5 » soigne)
       const [id, k] = el.dataset.ren.split('|'), l = Rencontre.la().lignes.find(x => x.id === id), t = el.value.replace(/\s/g, '').replace(/[−–]/g, '-'), x = /^([+-]?)(\d{1,4})$/.exec(t); if (!l) return;
       if (k === 'memo') l.memo = el.value.trim();
@@ -1319,6 +1323,26 @@
   document.addEventListener('input', e => { if (e.target.id === 'code') { ui.code = e.target.value; return; } if (e.target.id === 'chercheq') { ui.q = e.target.value; return dessiner(); } if (e.target.id === 'cherchenote') { ui.cherchenote = e.target.value; const s = e.target.selectionStart; dessiner(); $('#cherchenote').setSelectionRange(s, s); } if (e.target.id === 'cherchebete') { ui.cherchebete = e.target.value; const s = e.target.selectionStart; dessiner(); $('#cherchebete').setSelectionRange(s, s); } if (e.target.id === 'cherche') { ui.cherche = e.target.value; const s = e.target.selectionStart; dessiner(); $('#cherche').setSelectionRange(s, s); } });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && gl) return lacher(false); if (e.key === 'Escape' && ui.modale) A.fermer(); if (e.key === 'Enter' && e.target.matches('input[data-b],input[data-ren]')) e.target.blur(); });
   // « Nouveau » disparaît quand on quitte la rubrique où l'élément a été vu.
+  const J = Joueur({ D, R, h, n, S, ui, btn, E, A, dire, maj, dessiner, noter, annoncer, route, tous, etatsDe, sortNomme, idCapa, premierEmplacement, blocs: { planche, blocMannequin, blocEffets, blocBio, blocSorts, corpsObjet, rations, kg } });
+  /* Clic droit chez le meneur : ce qu'on peut faire de ce qui est touché. Ailleurs, les boutons de la ligne, puis les gestes généraux. */
+  function menuMeneur(c, x, y) {
+    if (c.closest('.j-toile')) {
+      const s = Jeu.sousSouris(x, y), q = s?.pion, S1 = Jeu.scene(); if (!S1) return null; const tour = D.etat.rencontre?.lignes.length && ['Tour suivant', () => A.rentour('1')];
+      if (!q) return [s?.porte ? 'Porte' : S1.titre, '', [s?.porte ? [s.porte.o ? 'Fermer la porte' : 'Ouvrir la porte', () => Jeu.porte(s.porte)] : 0, '-', ['Voir toute la carte', () => Jeu.zoom('0')], ['Mesurer', () => Jeu.commande('outil|regle')], ['Signaler un endroit', () => Jeu.commande('outil|signal')], '-', tour, [S1.active ? 'Fermer la scène aux joueurs' : 'Ouvrir la scène aux joueurs', () => Jeu.commande('ouvrir')], ['Réglages de la scène', () => Jeu.commande('reglages')], Mouvements.dernier ? ['Annuler le dernier geste', () => A.annuler()] : 0]];
+      const pv = q.perso && D.etat.persos.find(p => p.id === q.perso); return [q.nom || 'Pion', pv ? `${n(pv.pv)} PV` : '', [q.perso || q.note ? ['Ouvrir la fiche', () => liensJeu.fiche(q)] : 0, ['PV, états, réglages du pion…', () => { Jeu.sel = { id: q.id }; Jeu.rafraichir(); }], pv ? ['Changer les PV…', () => A.pvde(q.perso)] : 0, pv ? ['États…', () => A.etats(q.perso)] : 0, '-', q.perso ? 0 : [q.couche === 'mj' ? 'Montrer aux joueurs' : 'Cacher aux joueurs', () => Jeu.regler(q.id, p => { p.couche = p.couche === 'mj' ? 'table' : 'mj'; })], q.perso ? 0 : [q.nomVu ? 'Cacher son nom' : 'Donner son nom aux joueurs', () => Jeu.regler(q.id, p => { p.nomVu = !p.nomVu; })], tour, '-', ['Retirer de la carte', () => Jeu.retirer(q.id)]]];
+    }
+    const e = c.closest('.q-perso,.q-l,.q-r,.q-fiche,.carte,.depli,.lobj,.att,.comp,.a-rep,.q-atlas,#tableau,#modale .feuille,.q-barre,.q-main,.outils'), vus = new Set(), l = [], id = e?.matches('.q-perso') && e.querySelector('[data-a=regarde]')?.dataset.v.slice(2), titre = (ui.modale ? '' : e?.querySelector('h2,h3,.nom,.n')?.firstChild?.textContent || '').trim();
+    if (id) return [titre, '', [['Voir sa fiche ici', () => { ui.centre = 'rencontre'; A.regarde('p-' + id); }], ['Ouvrir la fiche entière', () => A.ouvrir(id)], '-', ['Changer les PV…', () => A.pvde(id)], ['États…', () => A.etats(id)]]];
+    if (e?.matches('.a-rep')) l.push(['Ouvrir la note', () => A.voirrepere(e.dataset.v)]);
+    else if (e) [...e.querySelectorAll('button[data-a]')].filter(b => b.offsetParent && !b.disabled).forEach(b => { let t = (b.getAttribute('aria-label') || b.querySelector('small') && b.firstChild?.nodeType === 3 && b.firstChild.textContent || b.textContent).trim().replace(/\s+/g, ' ').replace(titre && ' : ' + titre, ''); if (titre && t === titre) t = 'Ouvrir'; if (t.length < 3 || vus.has(t) || l.length > 11) return; vus.add(t); const { a, v } = b.dataset; l.push([t.slice(0, 60), () => { const y = [...document.querySelectorAll(`[data-a="${a}"]`)].find(z => z.dataset.v === v); (y || b).click(); }]); });
+    const general = [['Dés…', () => A.des()], Mouvements.dernier ? ['Annuler le dernier geste', () => A.annuler()] : 0, ...(route().vue === 'mj' ? [['Rencontre', () => A.centre('rencontre')], ['Table', () => A.centre('table')], ['Carte', () => A.centre('carte')], ['Atlas', () => A.centre('atlas')], ['Préparer', () => A.biblio()]] : Ligne.joueur ? [['Ma fiche', () => A.accueil()]] : [['Écran du meneur', () => A.ecranmj()]])];
+    if (ui.modale) return [$('#modale h2')?.textContent || 'Fenêtre', '', [...l.filter(z => z[0] !== 'Fermer'), '-', ['Fermer', () => A.fermer()]]];
+    if (route().vue === 'entree' || route().vue === 'accueil') return null;
+    return [(titre || 'Compagnon').slice(0, 50), '', l.length ? l : general];
+  }
+  const menuPour = (c, x, y) => J.actif() && c.closest('#n-ecran') ? J.menuPour(c, x, y) : menuMeneur(c, x, y);
+  Jeu.liens = liensJeu; // le meneur juge les coups même s'il n'a pas ouvert l'onglet « Table »
+  Menu.pour = menuPour; Menu.avant = () => { appui = false; lacher(false); Jeu.lacher(); };
   enRoute(); let vue = route();
   addEventListener('hashchange', () => {
     enRoute(); if (route().vue !== 'atlas' && (route().vue !== 'perso' || route().id !== vue.id)) { ui.connu = false; ui.mainid = ''; }

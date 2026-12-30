@@ -40,7 +40,7 @@ const Ecrans = o => {
         <button class="n" data-a="regarde" data-v="${x.id}">${nom}<small>${h([ca ? 'CA ' + ca : '', ko ? (p ? 'À terre' : 'Hors de combat') : '', p ? etatsDe(p).map(e => e.nom).join(', ') : '', x.memo].filter(Boolean).join(' · '))}</small></button>
         <div class="q-pv"><button data-a="renpv" data-v="${x.id}|-1" aria-label="Enlever 1 PV : ${nom}">−</button><input inputmode="text" data-ren="${x.id}|pv" value="${pv ?? ''}" placeholder="PV" aria-label="PV de ${nom} : écrire le total, ou +5, -8" autocomplete="off">${max === null ? '' : `<span>/ ${max}</span>`}<button data-a="renpv" data-v="${x.id}|1" aria-label="Ajouter 1 PV : ${nom}">+</button></div></div>`;
     };
-    return `<div class="q-tour"><div class="g"><span class="doux">${l.length ? 'Round ' + E.round : 'Rencontre'}</span><strong>${joue ? h(nomDe(joue)) : l.length ? 'Prêt' : 'Personne pour l’instant'}</strong></div>${l.length ? (joue ? btn('rentour', 'Précédent', '', '-1') : '') + btn('rentour', joue ? 'Suivant' : 'Commencer', 'v', '1') + btn('renfin', 'Terminer') : ''}</div>
+    return `<div class="q-tour"><div class="g"><span class="doux">${l.length ? 'Round ' + E.round : 'Rencontre'}</span><strong>${joue ? h(nomDe(joue)) : l.length ? 'Prêt' : 'Personne pour l’instant'}</strong></div>${l.length ? (joue ? btn('rentour', 'Précédent', '', '-1') : '') + btn('rentour', joue ? 'Suivant' : 'Commencer', 'v', '1') + (joue ? Rencontre.choixMult() : '') + btn('renfin', 'Terminer') : ''}</div>
       ${manque || aLancer ? `<div class="rang enroule" style="margin-bottom:10px">${manque ? btn('renpersos', 'Ajouter les personnages') : ''}${aLancer ? btn('renbetes', 'Initiative des créatures') : ''}</div>` : ''}
       <div class="q-combat"><div>${l.map(ligne).join('') || '<p class="vide">Ajoute des créatures depuis « Sous la main ». Les joueurs arrivent tout seuls quand ils lancent leur initiative.</p>'}</div><div class="q-fiche">${ficheDe(vu)}</div></div>`;
   }
@@ -99,7 +99,7 @@ const Ecrans = o => {
 
   /* Les jets du MJ sur cet appareil, et ce que les joueurs annoncent à la table. */
   function journal() {
-    const l = [...D.etat.jets.filter(j => j.quand).map(j => ({ q: j.quand, t: `<span>${h(j.nom)} <b>${j.total}</b> <span class="doux">${h(j.detail)}</span></span>` })), ...D.etat.table.map(a => ({ q: Number(new Date(a.quand)) || 0, t: `<span>${h(a.perso)} : ${h(a.titre)} <span class="doux">${h(a.sous || '')}</span></span>` }))].sort((a, b) => b.q - a.q).slice(0, 4);
+    const l = [...D.etat.jets.filter(j => j.quand).map(j => ({ q: j.quand, t: `<span>${h(j.nom)} <b>${j.total}</b> <span class="doux">${h(j.detail)}</span></span>` })), ...D.etat.table.map(a => ({ q: Number(new Date(a.quand)) || 0, t: `<span>${h(a.perso)} : ${h(a.mot ? a.texte : a.titre)} <span class="doux">${h(a.sous || '')}</span></span>` }))].sort((a, b) => b.q - a.q).slice(0, 4);
     return l.map(x => x.t).join('') || '<span class="doux">Les derniers jets de la table s’affichent ici.</span>';
   }
   const mj = () => `<div class="q-mj"><header class="q-barre"><h1>Compagnon <small class="q-version">${VERSION}</small></h1><span class="g"></span>${CENTRES.map(([k, t]) => `<button class="q-large ${ui.centre === k ? 'on' : ''}" data-a="centre" data-v="${k}" aria-pressed="${ui.centre === k}">${t}</button>`).join('')}<button data-a="biblio">Préparer</button><span class="g q-large"></span><button data-a="des">Dés</button>${Ligne.mj ? '<button data-a="joueurs">Joueurs</button>' : ''}<button data-a="sortir">Sortir</button></header>
@@ -122,5 +122,6 @@ const Ecrans = o => {
     const docke = innerWidth >= 1340, plie = docke && !!D.etat.connuFerme;
     return `<div class="q-avec ${plie ? 'plie' : ''}"><div>${fiche}</div>${docke || ui.connu ? panneau(connu(p), false, 'Ce que je connais', plie, 'q-tiroir', p) : ''}</div>`;
   }
-  return { entree, mj, journal, barreJoueur, avecConnu, atlasJoueur, tableJoueur };
+  const panneauConnu = p => panneau(connu(p), false, 'Ce que je connais', false, '', p);
+  return { entree, mj, journal, panneauConnu, barreJoueur, avecConnu, atlasJoueur, tableJoueur };
 };

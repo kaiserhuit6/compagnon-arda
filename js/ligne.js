@@ -4,7 +4,7 @@ const Ligne = (() => {
   const D = Donnees, BASE = 'https://ihknwmcoptddqfitiwyu.supabase.co', CLE = 'sb_publishable_TTppzumKTc9_DXpf8SXlSQ_74vhV_AQ';
   const RANGE = D.cle + '.ligne', vierge = () => ({ code: '', essai: '', role: '', nom: '', moi: '', depuis: 0, fiches: {}, biblio: {}, table: {}, livres: null, notes: {}, montrees: {}, tableau: {}, rencontre: null, jeu: {}, scene: {} });
   /* Table de jeu. Secrets du MJ (genre « reglage ») : « scene:<id> », « jeu:<id> », « fond:<id> » (image ajoutée, jamais modifiée).
-     Copies pour les joueurs (genre « biblio ») : « jeu:fond », « jeu:image », « jeu:pions », « jeu:vu », faites par Jeu.publique(). */
+     Copies pour les joueurs (genre « biblio ») : « jeu:fond », « jeu:image », « jeu:pions », « jeu:vu », « jeu:tour » (qui joue), faites par Jeu.publique(). */
   const SECRETS = { scene: 'scenes', jeu: 'jeux', fond: 'fonds' }, secret = i => { const k = i.indexOf(':'), s = SECRETS[i.slice(0, k)]; return s && [s, i.slice(k + 1)]; };
   let miens = {}; // dernières copies publiques faites par cet appareil : deux appareils du MJ ne se corrigent pas sans fin
   let L = vierge(), etat = '', membres = [], occupe = false, encore = false, minuteur = 0, rappel = () => {}, pret = false, tableauPret = false, vif = false;
@@ -174,7 +174,7 @@ const Ligne = (() => {
       if (E.rencontre && !egal(E.rencontre, L.rencontre?.d)) l.push({ g: 'reglage', i: 'rencontre', v: L.rencontre?.v || 0, d: E.rencontre });
       Object.entries(SECRETS).forEach(([g, s]) => Object.entries(E[s]).forEach(([id, x]) => { const i = g + ':' + id, c = L.jeu[i]; if (s === 'fonds' ? !c : !egal(x, c?.d)) l.push({ g: 'reglage', i, v: c?.v || 0, d: x }); }));
       Object.keys(L.jeu).forEach(i => { const [s, id] = secret(i); if (!E[s][id]) l.push({ g: 'reglage', i, v: L.jeu[i].v, s: true }); });
-      const P = Jeu.publique(); ['fond', 'image', 'pions', 'vu'].forEach(k => { const m = P[k] ? somme(canon(P[k])) : undefined; if (m === L.scene[k] || m && m === miens[k]) return; l.push({ g: 'biblio', i: 'jeu:' + k, ...(m ? { d: P[k] } : { s: true }) }); });
+      const P = Jeu.publique(), T = Tour.la(); P.tour = Tour.publique(T && !T.qui ? Jeu.ligneConnue(T.cle.split('|')[2]) : ''); ['fond', 'image', 'pions', 'vu', 'tour'].forEach(k => { const m = P[k] ? somme(canon(P[k])) : undefined; if (m === L.scene[k] || m && m === miens[k]) return; l.push({ g: 'biblio', i: 'jeu:' + k, ...(m ? { d: P[k] } : { s: true }) }); });
       if (!egal([...(E.livres || [])].sort(), [...(L.livres?.d.l || [])].sort())) l.push({ g: 'reglage', i: 'livres', v: L.livres?.v || 0, d: { l: E.livres || [] } });
     }
     return l;

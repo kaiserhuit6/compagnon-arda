@@ -27,7 +27,7 @@ const Atlas = (() => {
   const centre = v => { const c = v.querySelector('.a-carte'); if (!c.offsetHeight) return; M.cx = (v.scrollLeft + v.clientWidth / 2) / c.offsetWidth * 100; M.cy = (v.scrollTop + v.clientHeight / 2) / c.offsetHeight * 100; };
   function retenir() { const v = document.querySelector('.a-vue'); vieille = v?.querySelector('img') || null; }
   function monter(v, l) {
-    liens = l; const c = v.querySelector('.a-carte'), img = c.querySelector('img');
+    liens = l; if (v.monte) { vieille = null; return; } v.monte = true; const c = v.querySelector('.a-carte'), img = c.querySelector('img');
     if (vieille && vieille.src && vieille.dataset.scelle === img.dataset.scelle) img.replaceWith(vieille); vieille = null; // la même image reste : pas de clignotement
     const im = c.querySelector('img'), cadrer = () => { v.scrollLeft = M.cx / 100 * c.offsetWidth - v.clientWidth / 2; v.scrollTop = M.cy / 100 * c.offsetHeight - v.clientHeight / 2; noms(v); };
     if (im.complete && im.naturalWidth) cadrer(); im.addEventListener('load', cadrer, { once: true });

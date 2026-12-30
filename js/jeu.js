@@ -15,7 +15,9 @@ const Jeu = (() => {
   const jeuDe = S => D.etat.jeux[S.id] || (D.etat.jeux[S.id] = { id: S.id, pions: [], vu: {} });
   const demande = id => D.etat.tableau.find(x => x.id === id);
   // Position à jour : la demande d'un joueur compte tout de suite, sans attendre le meneur.
-  const pions = S => { if (!S) return []; if (mj()) return jeuDe(S).pions; return (D.etat.jeu?.pions?.l || []).map(p => { const d = p.perso && demande('pion:' + p.id); return d && n(d.q) > n(p.q) ? { ...p, x: n(d.x), y: n(d.y), q: d.q, lum: d.lum || null } : p; }); };
+  const pions = S => { if (!S) return []; if (mj()) return jeuDe(S).pions; return (D.etat.jeu?.pions?.l || []).map(p => { const d = p.perso && demande('pion:' + p.id); if (!d || n(d.q) <= n(p.q)) return p; const cle = D.etat.jeu.tour?.cle; return { ...p, x: n(d.x), y: n(d.y), q: d.q, lum: d.lum || null, ...(cle ? { fait: { cle, m: (p.fait?.cle === cle ? n(p.fait.m) : 0) + coutChemin(S, chemin(p, d)) } } : {}) }; }); };
+  const chemin = (p, d) => { const P = [[p.x, p.y]]; for (let i = 0; Array.isArray(d.ch) && i + 1 < d.ch.length && i < 800; i += 2) P.push([n(d.ch[i]), n(d.ch[i + 1])]); P.push([n(d.x), n(d.y)]); return P; };
+  const coutChemin = (S, P) => { let s = 0; for (let i = 1; i < P.length; i++) s += Math.max(Math.abs(P[i][0] - P[i - 1][0]), Math.abs(P[i][1] - P[i - 1][1])) / V.pas(S); return (S.grille ? Math.round(s) : s) * (S.metres || 1.5); };
   const aMoi = p => mj() || !!p.perso && D.etat.persos.some(x => x.id === p.perso);
   const personnage = p => p.perso && (D.etat.persos.find(x => x.id === p.perso) || D.etat.compagnons.find(x => x.id === p.perso));
   const ligneDe = p => p.ligne && D.etat.rencontre?.lignes.find(l => l.id === p.ligne);
@@ -36,7 +38,7 @@ const Jeu = (() => {
       murs: S.murs.map(w => w.k === 's' && !w.o ? { k: 'm', a: w.a } : 'ps'.includes(w.k) ? { id: w.id, k: 'p', a: w.a, o: !!w.o, q: n(w.q) } : { k: w.k, a: w.a }), lums: S.lums.filter(x => x.on !== false).map(({ x, y, v, f, c }) => ({ x, y, v, f, c: c || '' })) };
     const table = J.pions.filter(p => p.couche !== 'mj'), c = V.clarte(S, table, yeux(table));
     const vus = table.filter(p => p.perso || S.fog === 'aucun' || V.seVoit(c, S, p));
-    const petit = p => ({ id: p.id, x: p.x, y: p.y, q: n(p.q), t: p.t, couleur: p.couleur || '', lum: p.lum || null, etats: (p.perso ? D.etat.persos.find(x => x.id === p.perso)?.etats : p.etats) || [], ...(p.perso ? { perso: p.perso, nuit: n(p.nuit), nom: p.nom } : { image: p.image || '', nom: p.nomVu ? p.nom : '', ko: mort(p) }), tour: !!tour && (p.ligne === tour || !!p.perso && 'p-' + p.perso === tour) });
+    const petit = p => ({ id: p.id, x: p.x, y: p.y, q: n(p.q), t: p.t, couleur: p.couleur || '', lum: p.lum || null, etats: (p.perso ? D.etat.persos.find(x => x.id === p.perso)?.etats : p.etats) || [], ...(p.perso ? { perso: p.perso, nuit: n(p.nuit), nom: p.nom, ...(p.fait ? { fait: p.fait } : {}) } : { image: p.image || '', nom: p.nomVu ? p.nom : '', ko: mort(p) }), tour: !!tour && (p.ligne === tour || !!p.perso && 'p-' + p.perso === tour) });
     cachePub = { cle, v: { fond, image: { type: 'jeu', src: adresse(S) || '' }, pions: { type: 'jeu', l: vus.map(petit) }, vu: { type: 'jeu', gen: S.gen, l: S.fog === 'vision' && S.explorer ? J.vu : {} } } };
     return cachePub.v;
   }
@@ -55,23 +57,91 @@ const Jeu = (() => {
 
   /* ---------- Demandes des joueurs, vérifiées par l'appareil du meneur ---------- */
   function relever() {
-    const S = !Ligne.joueur && active(); if (!S) return null; const J = jeuDe(S), dits = []; let fait = false, portes = false;
+    const S = !Ligne.joueur && active(); if (!S) { if (!Ligne.joueur && D.etat.tableau.some(d => d.t === 'coup')) { D.etat.tableau = D.etat.tableau.filter(d => d.t !== 'coup'); return []; } return null; } const J = jeuDe(S), dits = [], defaire = []; let fait = false, portes = false;
     D.etat.tableau.forEach(d => {
       if (d.t === 'pion') {
         const p = J.pions.find(x => 'pion:' + x.id === d.id); if (!p || !p.perso || n(d.q) <= n(p.q)) return; fait = true; p.q = n(d.q);
-        const P = [[p.x, p.y]]; for (let i = 0; Array.isArray(d.ch) && i + 1 < d.ch.length && i < 400; i += 2) P.push([n(d.ch[i]), n(d.ch[i + 1])]); P.push([n(d.x), n(d.y)]);
+        const P = chemin(p, d), m = coutChemin(S, P), f = D.etat.persos.find(x => x.id === p.perso), M = f && m > 0 ? Tour.marche(f, p) : null;
         const libre = P.every(([x, y], i) => x >= 0 && y >= 0 && x <= 1000 && y <= S.h && (!i || !V.bloque(S, ...P[i - 1], x, y)));
         const L = Array.isArray(d.lum) ? d.lum.slice(0, 2).map(v => Math.min(60, Math.max(0, n(v)))) : null; if (JSON.stringify(L) !== JSON.stringify(p.lum || null)) p.lum = L;
-        if (!S.gel && libre) { p.x = n(d.x); p.y = n(d.y); explorer(S, p, P); } else explorer(S, p);
+        if (!S.gel && libre && (!M || m <= M.reste + .01)) { if (M) { const cle = Tour.la().cle; p.fait = { cle, m: Math.round((M.fait + m) * 100) / 100 }; } p.x = n(d.x); p.y = n(d.y); explorer(S, p, P); } else explorer(S, p);
       } else if (d.t === 'porte') {
         const w = S.murs.find(x => 'porte:' + x.id === d.id); if (!w || n(d.q) <= n(w.q)) return; fait = true; w.q = n(d.q); const nom = String(d.nom || 'Un joueur').slice(0, 40);
         if (S.gel || !J.pions.some(p => p.perso && procheDe(S, p, w))) return;
         if (w.v) dits.push(`${nom} : porte verrouillée`); else { w.o = !!d.o; portes = true; dits.push(`${nom} ${w.o ? 'ouvre' : 'ferme'} une porte`); }
-      }
+      } else if (d.t === 'coup') { fait = true; const t = coup(S, J, d, defaire); if (t) dits.push(t); }
     });
+    if (D.etat.tableau.some(d => d.t === 'coup')) D.etat.tableau = D.etat.tableau.filter(d => d.t !== 'coup');
+    if (defaire.length) { dits.retour = true; Mouvements.noter(dits.join('. '), () => { defaire.reverse().forEach(f => f()); return true; }); }
     if (portes) explorerTous(S); return fait ? dits : null;
   }
   const procheDe = (S, p, w) => { const [a, b, c, d] = w.a, dx = c - a, dy = d - b, l = dx * dx + dy * dy, t = l ? Math.min(1, Math.max(0, ((p.x - a) * dx + (p.y - b) * dy) / l)) : 0; return Math.hypot(a + t * dx - p.x, b + t * dy - p.y) <= V.pas(S) * (1.6 + n(p.t) / 2); };
+
+  /* ---------- Coups : attaques, sorts et soins des joueurs ----------
+     Le joueur envoie son jet et ce que vaut son attaque. Ici on vérifie le tour, la portée et les murs, on compare à la CA, on lance dégâts et sauvegardes, on applique.
+     Il ne reçoit en retour que « touché » ou « raté » et les dégâts, par le journal : jamais la CA ni les PV. */
+  const large2 = p => Math.max(1, n(p.t) || 1);
+  const ecartEntre = (S, a, b) => { const c = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / V.pas(S) - (large2(a) + large2(b)) / 2 + 1; return Math.max(0, S.grille ? Math.round(c) : c) * (S.metres || 1.5); };
+  // '' si la cible est atteignable, sinon la raison.
+  const horsAtteinte = (S, a, b, portee) => a.id === b.id ? '' : ecartEntre(S, a, b) > n(portee) + .01 ? 'hors de portée' : V.abrite(S, a.x, a.y, b.x, b.y) || n(portee) <= 3 && V.bloque(S, a.x, a.y, b.x, b.y) ? 'derrière un mur' : '';
+  const noteDe = p => p.note && D.etat.notes.find(x => x.id === p.note);
+  function sauvegarde(p, k) {
+    const f = p.perso && D.etat.persos.find(x => x.id === p.perso); if (f) return n(Regles.calculer(f).sauv[k]?.total);
+    const x = noteDe(p); if (!x) return 0; const t = Bestiaire.texte(x), l = /^\W*(?:Sauvegardes?|Jets de sauvegarde)\b(.*)$/im.exec(t)?.[1] || '', m = new RegExp(k + '[a-zé]*\\.?\\s*([+\\-−]\\s*\\d+)', 'i').exec(l);
+    return m ? Number(m[1].replace(/\s/g, '').replace('−', '-')) : Regles.mod(Bestiaire.lire(x).caracs[k] ?? 10);
+  }
+  const caDe = p => { const f = p.perso && D.etat.persos.find(x => x.id === p.perso); return f ? Regles.calculer(f).ca.total : ligneDe(p)?.ca ?? (noteDe(p) && Bestiaire.lire(noteDe(p)).ca) ?? null; };
+  const nomPublic = p => p.perso || p.nomVu ? p.nom : 'la créature';
+  function changerVie(p, v) { // v > 0 soigne, v < 0 blesse ; renvoie de quoi annuler, ou null si cette créature n'a pas de PV suivis
+    const f = p.perso && D.etat.persos.find(x => x.id === p.perso), l = ligneDe(p), o = f || (l && l.pv !== null ? l : null); if (!o) return null;
+    const avant = f ? { pv: f.pv, pvTemp: f.pvTemp, mort: D.copie(f.mort || { s: 0, e: 0 }) } : { pv: l.pv };
+    if (f) liens.degats(f, -v); else l.pv = Math.max(0, Math.min(l.pvMax ?? 9999, n(l.pv) + v)); return () => Object.assign(o, avant);
+  }
+  const lances = (des, fois = 1) => (Array.isArray(des) ? des.slice(0, 4) : []).map(d => { const nb = Math.min(60, Math.max(0, n(d.nb))) * fois, r = nb ? Regles.lancer({ nb, faces: Math.min(100, Math.max(2, n(d.faces))), bonus: n(d.bonus) }) : { total: n(d.bonus), des: [] }; return { ...r, faces: n(d.faces), bonus: n(d.bonus) }; });
+  const somme = l => Math.max(0, l.reduce((t, r) => t + r.total, 0)), detailDes = l => l.map(r => (r.des.length ? `${r.des.length}d${r.faces} : ${r.des.join(' + ')}` : '') + (r.bonus ? ` ${r.bonus > 0 ? '+' : '−'} ${Math.abs(r.bonus)}` : '')).join(', ');
+  function coup(S, J, d, defaire) {
+    J.coups = J.coups || []; if (J.coups.includes(d.id)) return ''; J.coups = [...J.coups, d.id].slice(-60);
+    const a = J.pions.find(p => p.id === d.de && p.perso), f = a && D.etat.persos.find(x => x.id === a.perso); if (!f || d.sc !== S.id) return '';
+    if (d.touche) return degatsDe(S, J, d, f, a, defaire);
+    const nom = String(d.nom || 'Action').slice(0, 80), type = String(d.type || '').slice(0, 40), refuse = r => { ecrire(f, nom, 'Sans effet : ' + r, ''); return `${f.nom}, ${nom} : ${r}`; };
+    if (!d.reac && !Tour.sonTour(f)) return refuse('ce n’est plus son tour');
+    let cibles; const table = J.pions.filter(p => p.couche !== 'mj');
+    if (d.z) { const z = { f: d.z.f, m: Math.min(300, n(d.z.m)), x: n(d.z.x), y: n(d.z.y), a: n(d.z.a) }; if (Math.hypot(z.x - a.x, z.y - a.y) > V.unites(S, n(d.portee) + 1.5) * 1.5) return refuse('hors de portée'); cibles = table.filter(p => dedans(S, z, p) && !(d.z.sansMoi && p.id === a.id)); if (!d.z.dure) D.etat.tableau = D.etat.tableau.filter(x => x.id !== 'zone:' + a.perso); }
+    else { const q = table.find(p => p.id === d.vers); if (!q) return ''; const non = horsAtteinte(S, a, q, d.portee); if (non) return refuse(non); cibles = [q]; }
+    // Un soin est lancé ici. Des dégâts attendent que le joueur les lance (demande du MJ) : on garde qui les prendra, et quelle part.
+    const l = d.des && d.soin ? lances(d.des) : [], plein = somme(l), blesse = !d.soin && (Array.isArray(d.des) ? d.des : []).some(x => n(x.nb) || n(x.bonus)), secret = [], dits = [], pris = []; let crit = false, sour = 0;
+    cibles.forEach(q => {
+      const qui = nomPublic(q), lui = q.id === a.id ? 'soi' : qui; let v = plein, t = '';
+      if (d.jet) {
+        const nat = n(d.jet.nat), ca = caDe(q); if (ca === null) { dits.push(`${qui} : ${n(d.jet.total)} pour toucher, au meneur de juger`); secret.push(`${q.nom} : ${n(d.jet.total)}, pas de CA connue`); return; }
+        crit = nat === 20; const oui = crit || nat !== 1 && n(d.jet.total) >= ca; if (!oui) { dits.push('Raté'); secret.push(`${q.nom} : raté`); return; }
+        t = crit ? 'Coup critique' : 'Touché'; pris.push({ id: q.id, part: 1 }); const o = d.arme && Regles.objet(f, d.arme), appui = table.some(p => p.perso && p.id !== a.id && !mort(p) && ecartEntre(S, p, q) <= 1.51);
+        if (o && (o.finesse || o.distance) && d.jet.mode !== 'desavantage' && (d.jet.mode === 'avantage' || appui) && J.sour?.[f.id] !== (Tour.la()?.cle || 0)) sour = Tour.sournoise(f);
+      } else if (d.soin) t = `${lui} : ${v} PV rendus`;
+      else if (d.sauv) { const j = Regles.lancer({ bonus: sauvegarde(q, d.sauv) }), ok = j.total >= n(d.dd); if (!ok || d.moitie) pris.push({ id: q.id, part: ok ? .5 : 1 }); t = `${qui} : sauvegarde ${ok ? 'réussie' : 'ratée'}`; }
+      else { t = qui; pris.push({ id: q.id, part: 1 }); }
+      const undo = d.soin && v ? changerVie(q, v) : null; if (undo) defaire.push(undo); dits.push(t.trim()); secret.push(d.soin ? `${q.nom} : +${v}` : t === qui ? q.nom : t.replace(qui, q.nom));
+    });
+    const attend = blesse && pris.length ? { id: d.id, des: d.des.slice(0, 4).map(x => ({ nb: Math.min(60, Math.max(0, n(x.nb))) * (crit ? 2 : 1), faces: Math.min(100, Math.max(2, n(x.faces))), bonus: n(x.bonus) })), type, crit, sour } : null;
+    if (attend) { J.touches = { ...Object.fromEntries(Object.entries(J.touches || {}).slice(-20)), [d.id]: { ...attend, de: a.id, nom, pris } }; defaire.push(() => { delete J.touches[d.id]; }); }
+    const id = ecrire(f, nom + (!d.z && cibles[0] ? ` → ${cibles[0].id === a.id ? 'soi' : nomPublic(cibles[0])}` : ''), dits.join(' · ') || 'Personne n’est touché', detailDes(l), attend ? { touche: attend } : {}); defaire.push(() => { D.etat.table = D.etat.table.filter(x => x.id !== id); });
+    return `${f.nom}, ${nom} : ${secret.join(', ') || 'personne'}`;
+  }
+  /* Le joueur a lancé ses dégâts. Ses dés sont contrôlés (nombre, faces) ; le multiplicateur du meneur ne compte que contre ce qui n'est pas un personnage, et reste secret. */
+  function degatsDe(S, J, d, f, a, defaire) {
+    const T = J.touches?.[d.touche]; if (!T || T.de !== a.id) return ''; delete J.touches[d.touche];
+    const avec = d.sour && T.sour && J.sour?.[f.id] !== (Tour.la()?.cle || 0), des = [...T.des, ...(avec ? [{ nb: T.sour * (T.crit ? 2 : 1), faces: 6, bonus: 0 }] : [])]; if (avec && Tour.la()) J.sour = { ...J.sour, [f.id]: Tour.la().cle };
+    const l = des.map((x, i) => { const r = Array.isArray(d.jets?.[i]) ? d.jets[i] : [], bon = r.length === x.nb && r.every(v => Number.isInteger(v) && v >= 1 && v <= x.faces); return bon ? { ...x, des: r, total: r.reduce((t, v) => t + v, 0) + x.bonus } : lances([x])[0]; });
+    const plein = somme(l), E = D.etat.rencontre, fois = E?.tour ? n(E.mult) || 1 : 1, dits = [], secret = [];
+    T.pris.forEach(({ id, part }) => {
+      const q = J.pions.find(p => p.id === id); if (!q) return; const v = Math.floor(plein * part), vrai = q.perso ? v : Math.floor(v * fois), qui = nomPublic(q), av = mort(q), undo = vrai ? changerVie(q, -vrai) : null; if (undo) defaire.push(undo);
+      const tombe = !av && (mort(q) || q.perso && n(D.etat.persos.find(x => x.id === q.perso)?.pv) < 1);
+      dits.push(`${T.pris.length > 1 ? qui + ' : ' : ''}${v} dégâts ${T.type}`.trim() + (tombe ? `. ${qui[0].toUpperCase() + qui.slice(1)} tombe` : '')); secret.push(`${q.nom} : −${vrai}${vrai !== v ? ` (${v} × ${String(fois).replace('.', ',')})` : ''}${undo ? '' : ', PV non suivis'}${tombe ? ', à terre' : ''}`);
+    });
+    const id = ecrire(f, `${T.nom} : dégâts${avec ? ' et attaque sournoise' : ''}`, dits.join(' · ') || 'Sans effet', detailDes(l), { pour: d.touche }); defaire.push(() => { D.etat.table = D.etat.table.filter(x => x.id !== id); });
+    return `${f.nom}, ${T.nom} : ${secret.join(', ') || 'rien'}`;
+  }
+  function ecrire(f, titre, sous, texte, plus) { const id = D.id(); D.etat.table.unshift({ id, quand: Date.now(), perso: f.nom || 'Sans nom', pid2: f.id, titre, sous, texte, g: 'coup', ...plus }); D.etat.table.length = Math.min(50, D.etat.table.length); return id; }
 
   /* ---------- Changements du meneur ---------- */
   let pile = [];
@@ -101,7 +171,8 @@ const Jeu = (() => {
   let ici = { cle: '', g: {} };
   const local = S => { const c = S.id + '|' + S.gen; if (ici.cle !== c) ici = { cle: c, g: {} }; return ici.g; };
   function demander(p, d, P) {
-    const S = scene(), id = 'pion:' + p.id, x = { id, t: 'pion', x: p.x, y: p.y, lum: p.lum || null, ch: [], ...d, q: suivant(p) };
+    const S = scene(), id = 'pion:' + p.id, v = demande(id), recu = (D.etat.jeu?.pions?.l || []).find(y => y.id === p.id), suite = v && recu && n(v.q) > n(recu.q) ? [...(v.ch || []), ...(P ? [n(v.x), n(v.y)] : [])] : []; // un déplacement pas encore lu par le meneur garde son chemin
+    const x = { id, t: 'pion', x: p.x, y: p.y, lum: p.lum || null, ...d, ch: [...suite, ...(d.ch || [])].slice(0, 800), q: suivant(p) };
     D.etat.tableau = [...D.etat.tableau.filter(y => y.id !== id), x]; const G = local(S), g = G[p.perso] || (G[p.perso] = V.deranger('', S)); parcourir(S, pions(S), { ...p, lum: x.lum }, P || [[x.x, x.y]], g);
   }
   function porte(w) {
@@ -119,6 +190,12 @@ const Jeu = (() => {
   const COULEURS = [['', 'Naturelle'], ['#ff9a3c', 'Feu'], ['#ff4b30', 'Braise'], ['#6fb4ff', 'Lune'], ['#62e08a', 'Poison'], ['#b77bff', 'Magie'], ['#fff2b0', 'Elfique']];
   const FORMES = [['cercle', 'Cercle'], ['cone', 'Cône'], ['ligne', 'Ligne'], ['cube', 'Cube']];
   let forme = 'cercle', portee = 6, degats = '', parts = {};
+  let visee = null, traverse = false; // visée d'un joueur : { i: { portee: [normale, longue], cible, nom }, zone, fin }
+  // Un pion s'arrête aux murs, celui du meneur aussi (demande du MJ). Alt, ou « Traverser les murs », le laisse passer.
+  const passe = e => mj() && (traverse || !!e?.altKey);
+  // Pourquoi ce pion ne peut pas bouger maintenant ; '' s'il le peut.
+  const retenu = p => { const f = !mj() && p.perso && D.etat.persos.find(x => x.id === p.perso); if (!f) return ''; if (!Tour.sonTour(f)) return 'Ce n’est pas ton tour.'; const M = Tour.marche(f, p); return M && M.reste < .01 ? (M.total ? 'Tu as utilisé tout ton déplacement.' : 'Tu ne peux pas te déplacer.') : ''; };
+  const resteDe = p => { const f = !mj() && p.perso && D.etat.persos.find(x => x.id === p.perso), M = f && Tour.marche(f, p); return M ? M.reste : Infinity; };
   let boite = null, ctx, toile, liens = {}, vue = null, mode = 'jouer', outil = 'main', sens = 1, taillePinceau = 2, sel = null, panneau = '', parQui = '', doigts = new Map(), g = null, pince = null, chaine = null, survol = null, anim = 0, ombre = null, lueur = null, cleOmbre = '', clarteVue = null, vuGrille = null, vusCle = '', vusMJ = null, dernierPan = '', signaux = new Map(), premiers = true;
   const images = new Map();
   function image(src) { if (!src) return null; const u = liens.claire(src); if (!u) { clearTimeout(image.t); image.t = setTimeout(peindre, 250); return null; } let i = images.get(u); if (!i) { i = new Image(); i.onload = () => { if (adresse(scene()) === src) mesurer(i); peindre(); }; i.src = u; images.set(u, i); if (images.size > 80) images.delete(images.keys().next().value); } return i.complete && i.naturalWidth ? i : null; }
@@ -195,8 +272,9 @@ const Jeu = (() => {
   // Règle D&D 5 : une case en diagonale compte comme une case.
   const cases = (S, P) => { let s = 0; for (let i = 1; i < P.length; i++) s += Math.max(Math.abs(P[i][0] - P[i - 1][0]), Math.abs(P[i][1] - P[i - 1][1])) / V.pas(S); return S.grille ? Math.round(s) : s; };
   function gestes(S, c, px) {
+    if (visee) dessineVisee(S, c, px);
     zones(S).filter(z => !g?.zoneN || z.id !== maZone()).forEach(z => dessineZone(S, z, px)); if (g?.zoneN) dessineZone(S, g.zoneN, px);
-    if (g?.p && g.P?.length) { ctx.beginPath(); g.P.forEach(([x, y]) => ctx.lineTo(x, y)); if (g.pos) ctx.lineTo(...g.pos); const v = vitesseDe(g.p), d = cases(S, g.pos ? [...g.P, g.pos] : g.P) * (S.metres || 1.5); ctx.strokeStyle = !v || d <= v + .01 ? '#9be26a' : d <= 2 * v + .01 ? '#ffd257' : '#ff5a43'; ctx.lineWidth = 3 * px; ctx.setLineDash([7 * px, 6 * px]); ctx.stroke(); ctx.setLineDash([]); if (g.pos) etiquette(g.pos[0], g.pos[1] - c * .4, metres(S, cases(S, [...g.P, g.pos])), px); }
+    if (g?.p && g.P?.length) { ctx.beginPath(); g.P.forEach(([x, y]) => ctx.lineTo(x, y)); if (g.pos) ctx.lineTo(...g.pos); const v = vitesseDe(g.p), d = cases(S, g.P) * (S.metres || 1.5), R2 = g.reste; ctx.strokeStyle = R2 < 1e6 ? '#9be26a' : !v || d <= v + .01 ? '#9be26a' : d <= 2 * v + .01 ? '#ffd257' : '#ff5a43'; ctx.lineWidth = 3 * px; ctx.setLineDash([7 * px, 6 * px]); ctx.stroke(); ctx.setLineDash([]); if (g.pos) etiquette(g.pos[0], g.pos[1] - c * .4, metres(S, cases(S, g.P)) + (R2 < 1e6 ? `, reste ${metres(S, Math.max(0, R2 - d) / (S.metres || 1.5))}` : ''), px); }
     if (g?.regle) { trait([...g.a, ...g.b], '#20140a', 5 * px); trait([...g.a, ...g.b], '#ffe08a', 2.5 * px); etiquette(g.b[0], g.b[1], metres(S, cases(S, [g.a, g.b])), px); }
     const coul = sens === 1 ? '#8fd14f' : sens === 2 ? '#ff5a43' : '#ffe08a';
     if (g?.zone) { ctx.beginPath(); const [a, b] = g.zone; ctx.rect(a[0], a[1], b[0] - a[0], b[1] - a[1]); ctx.fillStyle = coul + '44'; ctx.fill(); ctx.strokeStyle = coul; ctx.lineWidth = 2 * px; ctx.stroke(); }
@@ -258,10 +336,10 @@ const Jeu = (() => {
     const S = scene(); if (!S?.h || !vue) return; toile.focus({ preventScroll: true }); toile.setPointerCapture(e.pointerId); doigts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (doigts.size === 2) { g = null; pince = ecart2(); peindre(); return; } if (doigts.size > 2) return;
     const p = point(e); g = { ex: e.clientX, ey: e.clientY, vx: vue.x, vy: vue.y, a: p, bouge: false };
-    if (e.button === 1 || e.button === 2) { g.pan = true; return; }
-    if (outil === 'main') { const q = sous(S, p); if (q) { g.clic = q; if (aMoi(q)) { if (!mj() && S.gel) liens.dire('Le meneur a bloqué les déplacements.'); else { g.p = q; g.P = [[q.x, q.y]]; } } } else { g.porte = murSous(S, p, w => 'ps'.includes(w.k)); if (g.porte && !mj() && !g.porte.id) g.porte = null; g.pan = true; } }
+    if (e.button === 1 || e.button === 2 || e.ctrlKey) { g.pan = true; g.droit = e.button !== 1; return; }
+    if (outil === 'main') { const q = sous(S, p); if (q) { g.clic = q; if (aMoi(q)) { const non = retenu(q); if (!mj() && S.gel) { if (!visee) liens.dire('Le meneur a bloqué les déplacements.'); } else if (non) g.non = !visee && non; else { g.p = q; g.reste = resteDe(q); g.P = [[q.x, q.y]]; } } } else { g.porte = murSous(S, p, w => 'ps'.includes(w.k)); if (g.porte && !mj() && !g.porte.id) g.porte = null; g.pan = true; } }
     else if (outil === 'regle') { const q = sous(S, p); g.a = q ? [q.x, q.y] : S.grille ? caler(S, ...p, 1) : p; g.b = g.a; g.regle = true; }
-    else if (outil === 'zone') { const c = V.pas(S) / 2, q = sous(S, p), o = q ? [q.x, q.y] : S.grille ? [Math.round((p[0] - n(S.dx) * 2 * c) / c) * c + n(S.dx) * 2 * c, Math.round((p[1] - n(S.dy) * 2 * c) / c) * c + n(S.dy) * 2 * c] : p; g.zoneN = { id: maZone(), t: 'zone', sc: S.id, f: forme, m: portee, x: r1(o[0]), y: r1(o[1]), a: 0, nom: mj() ? 'Meneur' : D.etat.persos[0]?.nom || '' }; }
+    else if (outil === 'zone') { const c = V.pas(S) / 2, soi = visee?.soi && pions(S).find(aMoi), q = soi || sous(S, p), o = q ? [q.x, q.y] : S.grille ? [Math.round((p[0] - n(S.dx) * 2 * c) / c) * c + n(S.dx) * 2 * c, Math.round((p[1] - n(S.dy) * 2 * c) / c) * c + n(S.dy) * 2 * c] : p; g.zoneN = { id: maZone(), t: 'zone', sc: S.id, f: forme, m: portee, x: r1(o[0]), y: r1(o[1]), a: 0, nom: mj() ? 'Meneur' : D.etat.persos[0]?.nom || '' }; }
     else if (outil === 'v-pinceau') g.brosse = [p]; else if (outil === 'v-rect' || outil === 'm-salle') g.zone = [accroche(S, p), p];
     else if (outil === 'm-gomme') { g.gomme = new Set(); gommer(S, p); }
     else if (outil === 'm-ajuste') { let m = loin(); S.murs.forEach(w => [0, 2].forEach(i => { const d = Math.hypot(w.a[i] - p[0], w.a[i + 1] - p[1]); if (d < m) { m = d; g.bout = [w.a[i], w.a[i + 1]]; } })); if (g.bout) { g.lies = S.murs.flatMap(w => [0, 2].filter(i => Math.hypot(w.a[i] - g.bout[0], w.a[i + 1] - g.bout[1]) < .6).map(i => [w.id, i])); garderScene(S, 'murs'); } else g.pan = true; }
@@ -275,7 +353,7 @@ const Jeu = (() => {
     if (pince) { if (doigts.size < 2) return; const m = ecart2(), t = taille(); vue.x += m.x - pince.x; vue.y += m.y - pince.y; autour(m.d / pince.d, m.x - t.left, m.y - t.top); pince = m; return; }
     if (!g) return; const dx = e.clientX - g.ex, dy = e.clientY - g.ey, p = survol; if (Math.hypot(dx, dy) > 5) g.bouge = true; if (!g.bouge && !g.brosse) return;
     if (g.p) { // le pion avance case par case ; un joueur est arrêté par les murs
-      const but = e.altKey ? p.map(r1) : caler(S, ...p, g.p.t), d = g.P[g.P.length - 1]; if (Math.hypot(but[0] - d[0], but[1] - d[1]) > .5) { if (mj() || !V.bloque(S, ...d, ...but)) { const k = g.P.findIndex(q => Math.hypot(q[0] - but[0], q[1] - but[1]) < .5); if (k >= 0) g.P.length = k + 1; else g.P.push(but); } } g.pos = g.P[g.P.length - 1];
+      const but = e.altKey ? p.map(r1) : caler(S, ...p, g.p.t), d = g.P[g.P.length - 1]; if (Math.hypot(but[0] - d[0], but[1] - d[1]) > .5) { if (passe(e) || !V.bloque(S, ...d, ...but)) { const k = g.P.findIndex(q => Math.hypot(q[0] - but[0], q[1] - but[1]) < .5); if (k >= 0) g.P.length = k + 1; else if (coutChemin(S, [...g.P, but]) <= g.reste + .01) g.P.push(but); } } g.pos = g.P[g.P.length - 1];
     } else if (g.zoneN) { if (forme === 'cercle') { g.zoneN.x = r1(p[0]); g.zoneN.y = r1(p[1]); } else g.zoneN.a = Math.round(Math.atan2(p[1] - g.zoneN.y, p[0] - g.zoneN.x) * 1000) / 1000; } else if (g.regle) { const q = sous(S, p); g.b = q ? [q.x, q.y] : S.grille ? caler(S, ...p, 1) : p; } else if (g.brosse) (e.getCoalescedEvents?.() || []).concat(e).forEach(c => g.brosse.push(point(c))); else if (g.zone) g.zone[1] = accroche(S, p); else if (g.gomme) gommer(S, p);
     else if (g.lies) { const [x, y] = [r1(p[0]), r1(p[1])]; g.lies.forEach(([id, i]) => { const w = S.murs.find(z => z.id === id); if (w) { w.a = w.a.slice(); w.a[i] = x; w.a[i + 1] = y; } }); }
     else if (g.lum) { g.lum.x = r1(p[0]); g.lum.y = r1(p[1]); }
@@ -285,8 +363,10 @@ const Jeu = (() => {
   }
   function haut(e) {
     if (!doigts.delete(e.pointerId)) return; if (pince) { if (!doigts.size) pince = null; return; } const k = g, S = scene(); g = null; if (!k || !S) return; if (e.type === 'pointercancel') return peindre(); const p = point(e);
+    if (k.droit && !k.bouge) return liens.menu?.(e.clientX, e.clientY); if (k.non && k.bouge) return liens.dire(k.non);
+    if (visee && !visee.zone && !k.bouge && outil === 'main') return choisir(S, k.clic);
     if (k.p && k.bouge) { const f = k.P[k.P.length - 1]; sel = { id: k.p.id, muet: true }; if (k.P.length > 1) return bouger(k.p, ...f, k.P); return rafraichir(); }
-    if (k.regle) return peindre(); if (k.zoneN) { D.etat.tableau = [...D.etat.tableau.filter(x => x.id !== k.zoneN.id), k.zoneN]; parts = {}; panneau = 'zone'; sel = null; return change(); }
+    if (k.regle) return peindre(); if (k.zoneN) { D.etat.tableau = [...D.etat.tableau.filter(x => x.id !== k.zoneN.id), k.zoneN]; parts = {}; sel = null; if (visee?.zone) { visee.pose = k.zoneN; liens.visee?.(); } else panneau = 'zone'; return change(); }
     if (k.brosse) return peindreVoile(S, x => { x.lineWidth = V.pas(S) * taillePinceau; x.lineCap = x.lineJoin = 'round'; x.beginPath(); k.brosse.forEach(q => x.lineTo(...q)); if (k.brosse.length === 1) x.lineTo(k.brosse[0][0] + .1, k.brosse[0][1]); x.stroke(); });
     if (k.zone) { const [a, b] = k.zone; if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 3) return peindre(); return outil === 'v-rect' ? peindreVoile(S, x => x.fillRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]))) : poserMurs(S, [[a[0], a[1], b[0], a[1]], [b[0], a[1], b[0], b[1]], [b[0], b[1], a[0], b[1]], [a[0], b[1], a[0], a[1]]]); }
     if (k.gomme) return k.gomme.size ? change() : peindre(); if (k.lies) return k.bouge ? change() : (pile.pop(), clicMur(S, p)); if (k.mur && k.bouge) return poserMurs(S, [[...k.mur[0], ...k.mur[1]]]);
@@ -306,9 +386,24 @@ const Jeu = (() => {
     const S = scene(); if (!S) return; if (e.key === 'Escape' && (chaine || sel)) { e.stopPropagation(); if (chaine) { chaine = null; barre(); peindre(); } else { sel = null; rafraichir(); } return; } if (e.key === 'Enter' && chaine) return finir();
     if ((e.metaKey || e.ctrlKey) && e.key === 'z' && mj()) { e.preventDefault(); return annuler(); }
     const f = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key], p = f && pions(S).find(x => x.id === sel?.id); if (!p || !aMoi(p) || !mj() && S.gel) return; e.preventDefault();
-    const c = V.pas(S), b = caler(S, p.x + f[0] * c, p.y + f[1] * c, p.t); if (mj() || !V.bloque(S, p.x, p.y, ...b)) bouger(p, ...b, [[p.x, p.y], b]);
+    const c = V.pas(S), b = caler(S, p.x + f[0] * c, p.y + f[1] * c, p.t), non = retenu(p); if (non) return liens.dire(non); if (coutChemin(S, [[p.x, p.y], b]) > resteDe(p) + .01) return liens.dire('Il ne te reste pas assez de déplacement.'); if (passe(e) || !V.bloque(S, p.x, p.y, ...b)) bouger(p, ...b, [[p.x, p.y], b]);
   }
   function annuler() { const f = pile.pop(); if (!f) return; f(); change(); }
+
+  /* ---------- Viser (joueur) ---------- */
+  const lanceur = S => pions(S).find(p => p.perso && aMoi(p) && (!visee?.perso || p.perso === visee.perso));
+  function possible(S, q) { const a = lanceur(S), i = visee?.i; if (!a || !i) return 'pas de pion'; if (i.cible === 'ennemi' && (q.perso || q.id === a.id)) return 'pas une cible pour cette action'; if (q.ko && i.cible !== 'ami') return 'à terre'; return horsAtteinte(S, a, q, i.portee[1]); }
+  const cibles = () => { const S = scene(); return S && visee ? montres(S).filter(q => !possible(S, q)) : []; };
+  // Désavantage : cible à longue portée, ou tir avec un ennemi debout au contact.
+  function gene(q, i = visee?.i) { const S = scene(), a = lanceur(S); return !a || !i?.loin ? '' : ecartEntre(S, a, q) > i.portee[0] + .01 ? 'longue portée' : montres(S).some(e => !e.perso && !e.ko && !horsAtteinte(S, a, e, 1.5)) ? 'ennemi au contact' : ''; }
+  function choisir(S, q) { if (!q) return; const non = possible(S, q); if (non) return liens.dire(`${q.nom || 'Cette créature'} : ${non}${non === 'hors de portée' ? ', à ' + metres(S, ecartEntre(S, lanceur(S), q) / (S.metres || 1.5)) : ''}.`); visee.fin(q); }
+  function viser(v) { visee = v; if (v?.zone) { outil = 'zone'; forme = v.zone.f; portee = v.zone.m; } else outil = 'main'; if (panneau === 'zone') panneau = ''; sel = null; if (!v) liens.visee?.(); if (boite) rafraichir(); }
+  const frappe = d => { const S = scene(), a = lanceur(S); if (!a) return false; D.etat.tableau = [...D.etat.tableau, { t: 'coup', sc: S.id, de: a.id, ...d, id: 'coup:' + D.id() }]; liens.change(); return true; };
+  function dessineVisee(S, c, px) {
+    const a = lanceur(S), i = visee?.i; if (!a || !i?.portee) return; const cadre = (m, coul, tirets) => { const k = Math.round(m / (S.metres || 1.5)) * c + large2(a) * c / 2; if (k > 1500) return; ctx.beginPath(); ctx.rect(a.x - k, a.y - k, 2 * k, 2 * k); ctx.fillStyle = 'rgba(255,224,138,.10)'; if (!tirets) ctx.fill(); ctx.strokeStyle = coul; ctx.lineWidth = 2.5 * px; ctx.setLineDash(tirets ? [9 * px, 7 * px] : []); ctx.stroke(); ctx.setLineDash([]); };
+    cadre(i.portee[0], '#ffe08a'); if (i.portee[1] > i.portee[0]) cadre(i.portee[1], '#ff9d4a', true);
+    if (!visee.zone) cibles().forEach(q => { ctx.beginPath(); ctx.arc(q.x, q.y, c * Math.max(.5, n(q.t) || 1) * .5 + 2 * px, 0, 7); ctx.strokeStyle = gene(q) ? '#ff9d4a' : '#ffe08a'; ctx.lineWidth = 5 * px; ctx.stroke(); });
+  }
 
   /* ---------- Barres et panneaux ---------- */
   const ic = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -327,13 +422,13 @@ const Jeu = (() => {
     const vus = S ? P.filter(p => p.perso) : [];
     return `<select data-j="scene" aria-label="Scène">${l.map(s => `<option value="${h(s.id)}" ${s === S ? 'selected' : ''}>${h(s.titre)}${s.active ? ' (ouverte)' : ''}</option>`).join('')}<option value="+">Nouvelle scène…</option></select>
       ${S ? `${bt('ouvrir', S.active ? 'Fermer aux joueurs' : 'Ouvrir aux joueurs', S.active ? '' : 'v')}<select data-j="ajouter" aria-label="Ajouter un pion"><option value="">Ajouter un pion…</option>${manque.length > 1 ? `<option value="tout">Tout le monde (${manque.length})</option>` : ''}${grp('Personnages')}${grp('Rencontre')}<optgroup label="PNJ">${pnj.map(x => `<option value="n-${h(x.id)}">${h(x.titre)}</option>`).join('')}</optgroup></select>
-      <select data-j="parqui" aria-label="Voir comme"><option value="">Vue du meneur</option><option value="groupe" ${parQui === 'groupe' ? 'selected' : ''}>Vue du groupe</option>${vus.map(p => `<option value="${h(p.perso)}" ${parQui === p.perso ? 'selected' : ''}>Vue de ${h(p.nom)}</option>`).join('')}</select>${D.etat.rencontre?.lignes.length ? `<button class="btn" data-a="rentour" data-v="1">${D.etat.rencontre.tour ? 'Tour suivant' : 'Commencer le combat'}</button>` : ''}<button class="btn j-large" data-a="jeuplein">${D.etat.tablePleine ? 'Réduire' : 'Grande table'}</button>${bt('reglages', 'Réglages', panneau === 'reglages' ? 'v' : '')}` : ''}`;
+      <select data-j="parqui" aria-label="Voir comme"><option value="">Vue du meneur</option><option value="groupe" ${parQui === 'groupe' ? 'selected' : ''}>Vue du groupe</option>${vus.map(p => `<option value="${h(p.perso)}" ${parQui === p.perso ? 'selected' : ''}>Vue de ${h(p.nom)}</option>`).join('')}</select>${D.etat.rencontre?.lignes.length ? `<button class="btn" data-a="rentour" data-v="1">${D.etat.rencontre.tour ? 'Tour suivant' : 'Commencer le combat'}</button>${D.etat.rencontre.tour ? Rencontre.choixMult() : ''}` : ''}<button class="btn j-large" data-a="jeuplein">${D.etat.tablePleine ? 'Réduire' : 'Grande table'}</button>${bt('reglages', 'Réglages', panneau === 'reglages' ? 'v' : '')}` : ''}`;
   }
   function panneauHtml() {
     const S = scene(), m = mj(), haut2 = t => `<div class="rang"><h3 class="g">${t}</h3>${bt('fermer', '×', 'mini', 'aria-label="Fermer"')}</div>`; if (!S && panneau !== 'neuve') return '';
     if (m && panneau === 'neuve') { const c = D.etat.notes.filter(x => x.dossier === 'Cartes' && x.image).sort((a, b) => a.titre.localeCompare(b.titre, 'fr')); return `${haut2('Nouvelle scène')}<p class="doux">Choisis une de tes cartes, ou une image de cet appareil.</p>${c.map(x => `<div class="q-r"><button class="n" data-a="jeu" data-v="depuis|${h(x.id)}">${h(x.titre)}</button></div>`).join('')}<div class="rang">${bt('image', 'Une image de cet appareil')}</div>`; }
     if (m && panneau === 'reglages') return `${haut2('Réglages de la scène')}${ch('Nom', 'S.titre', S.titre)}
-      ${cs('Brouillard', 'S.fog', S.fog, [['vision', 'Vision des personnages'], ['main', 'À la main'], ['aucun', 'Aucun']])}${S.fog === 'vision' ? cs('Lumière du lieu', 'S.ambiance', S.ambiance, [['jour', 'Plein jour'], ['penombre', 'Pénombre'], ['nuit', 'Nuit']]) + cc('Garder en mémoire ce qui est exploré', 'S.explorer', S.explorer) + cc('Tout le groupe partage sa vue', 'S.partage', S.partage) : ''}${cc('Bloquer les déplacements des joueurs', 'S.gel', S.gel)}
+      ${cs('Brouillard', 'S.fog', S.fog, [['vision', 'Vision des personnages'], ['main', 'À la main'], ['aucun', 'Aucun']])}${S.fog === 'vision' ? cs('Lumière du lieu', 'S.ambiance', S.ambiance, [['jour', 'Plein jour'], ['penombre', 'Pénombre'], ['nuit', 'Nuit']]) + cc('Garder en mémoire ce qui est exploré', 'S.explorer', S.explorer) + cc('Tout le groupe partage sa vue', 'S.partage', S.partage) : ''}${cc('Bloquer les déplacements des joueurs', 'S.gel', S.gel)}${cc('Mes pions traversent les murs (sinon : touche Alt)', 'traverse', traverse)}
       <h3>Grille</h3>${cc('Afficher la grille et s’y aligner', 'S.grille', S.grille)}<div class="j-trois">${ch('Cases en largeur', 'S.cols', S.cols, 'type="number" min="4" max="200" step="0.1"')}${ch('Décalage →', 'S.dx', S.dx, 'type="number" min="-1" max="1" step="0.05"')}${ch('Décalage ↓', 'S.dy', S.dy, 'type="number" min="-1" max="1" step="0.05"')}</div>${ch('Mètres par case', 'S.metres', S.metres, 'type="number" min="0.5" max="1000" step="0.5"')}
       <div class="rang enroule">${S.fog === 'vision' && S.explorer ? bt('oublier', 'Oublier l’exploration') : ''}${bt('dupliquer', 'Dupliquer')}${bt('supprimer', 'Supprimer la scène')}</div>`;
     if (panneau === 'zone' && zones(S).length) return haut2('Zones') + zones(S).map(z => { const l = touches(S, z), aElle = z.id === maZone();
@@ -361,6 +456,7 @@ const Jeu = (() => {
   function saisie(e) {
     const el = e.target, k = el.dataset.j; if (!k) return; e.stopPropagation(); const S = scene(), v = el.type === 'checkbox' ? el.checked : el.value; el.defaultValue = el.value;
     if (k === 'degats') { degats = v; return; } if (k === 'portee') { portee = Math.min(300, Math.max(1.5, n(v) || 6)); return barre(); } if (k.startsWith('Z.')) { parts[k.slice(2)] = n(v); return; }
+    if (k === 'traverse') { traverse = v; return; }
     if (k === 'pinceau') { taillePinceau = n(v); return peindre(); }
     if (k === 'scene') { if (v === '+') { panneau = 'neuve'; el.blur(); return rafraichir(); } choix = v; vue = null; sel = chaine = null; pile = []; parQui = ''; el.blur(); return rafraichir(); }
     if (k === 'ajouter') { el.blur(); const l = v === 'tout' ? [...el.options].map(o => o.value).filter(o => /^[pl]-/.test(o)) : [v]; let p; l.forEach(x => { p = ajouter(x) || p; }); if (p && l.length === 1) sel = { id: p.id }; return change(); }
@@ -395,5 +491,7 @@ const Jeu = (() => {
     toile.addEventListener('wheel', e => { e.preventDefault(); if (!vue) return; const t = taille(); autour(Math.exp(-e.deltaY * (e.deltaMode ? .05 : .0025)), e.clientX - t.left, e.clientY - t.top); }, { passive: false }); b.addEventListener('change', saisie); b.addEventListener('input', e => { if (e.target.dataset.j === 'pinceau') saisie(e); });
     new ResizeObserver((_, o) => { if (boite !== b || !b.isConnected) return o.disconnect(); const r = taille(), v = b.taille; b.taille = r; if (vue && v?.width && r.width) { vue.x += (r.width - v.width) / 2; vue.y += (r.height - v.height) / 2; cadrer(); } else peindre(); }).observe(toile); rafraichir();
   }
-  return { demandes: ['pion', 'porte', 'signal', 'zone'], scenes, active, scene, pions, publique, relever, creer, ajouter, monter, rafraichir, commande, bouger, nuitDe, explorerTous, get occupe() { return !!g; }, get sel() { return sel; }, set choix(v) { choix = v; vue = null; sel = null; pile = []; }, set sel(v) { sel = v; } };
+  return { demandes: ['pion', 'porte', 'signal', 'zone', 'coup', 'fin'], viser, frappe, cibles, gene, possible, lanceur, ecart: q => { const S = scene(), a = lanceur(S); return a ? ecartEntre(S, a, q) : 0; }, get visee() { return visee; }, set liens(v) { liens = v; }, ligneConnue: id => { const S = active(), p = S && jeuDe(S).pions.find(x => x.ligne === id && x.nomVu); return p ? p.nom : ''; },
+    // Ce qui est sous la souris, pour le menu du clic droit ; et de quoi abandonner un geste quand un appui long ouvre ce menu.
+    sousSouris: (x, y) => { const S = scene(); if (!S || !vue) return null; const q = point({ clientX: x, clientY: y }); return { pion: sous(S, q), porte: murSous(S, q, w => 'ps'.includes(w.k) && (mj() || w.id)) }; }, lacher() { g = pince = null; doigts.clear(); peindre(); }, porte, retirer(id) { retirer(id); change(); }, regler(id, f) { const S = scene(), p = jeuDe(S).pions.find(x => x.id === id); if (p) { f(p); p.q = suivant(p); change(); } }, voirMoi() { vue = null; peindre(); }, zoom, scenes, active, scene, pions, touches: z => touches(scene(), z), publique, relever, creer, ajouter, monter, rafraichir, commande, bouger, nuitDe, explorerTous, get occupe() { return !!g; }, get sel() { return sel; }, set choix(v) { choix = v; vue = null; sel = null; pile = []; }, set sel(v) { sel = v; } };
 })();

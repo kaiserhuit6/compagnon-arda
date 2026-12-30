@@ -1,5 +1,15 @@
 # Versions
 
+## Bêta 0.95 (31 décembre 2026)
+- Nouvel écran du joueur : la carte au centre, des fenêtres (fiche, sac, sorts, aventure), un chat de partie.
+- Barre d'action à régler soi-même, par glisser-déposer ou clic droit.
+- Tours de combat : on joue pendant son tour, avec action, action bonus, réaction et déplacement, selon la classe et le niveau.
+- Attaques et sorts visés sur la carte ; si ça touche, le joueur lance ses dégâts.
+- Menus du clic droit ; les pions ne traversent plus les murs.
+
+À savoir :
+- pas encore essayée sur de vrais téléphones ni pendant une vraie partie.
+
 ## Bêta 0.9 (27 décembre 2026)
 Première version numérotée.
 - Fiches de personnage : équipement avec effets, sorts, états, montée de niveau, repos et rations.
