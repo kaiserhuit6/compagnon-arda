@@ -85,3 +85,4 @@ body:has(#jeu) #message{bottom:auto;top:120px}
 @media(max-width:599px){.q-bas button{font-size:14px;padding:0 2px;line-height:1.1}.parch .j-outils .rang .btn{min-height:40px;padding:0 10px;font-size:14px}}
 @media(max-width:420px){.q-fixe button{padding:0 5px;font-size:15px}}
 .q-version{font:italic 14px var(--serif);opacity:.7;margin-left:4px}
+.q-journal .q-vide{margin-left:auto;flex:none;background:none;border:0;padding:6px 4px;font:inherit;color:#7a1f1a;text-decoration:underline;cursor:pointer}

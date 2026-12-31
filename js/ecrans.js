@@ -100,7 +100,7 @@ const Ecrans = o => {
   /* Les jets du MJ sur cet appareil, et ce que les joueurs annoncent à la table. */
   function journal() {
     const l = [...D.etat.jets.filter(j => j.quand).map(j => ({ q: j.quand, t: `<span>${h(j.nom)} <b>${j.total}</b> <span class="doux">${h(j.detail)}</span></span>` })), ...D.etat.table.map(a => ({ q: Number(new Date(a.quand)) || 0, t: `<span>${h(a.perso)} : ${h(a.mot ? a.texte : a.titre)} <span class="doux">${h(a.sous || '')}</span></span>` }))].sort((a, b) => b.q - a.q).slice(0, 4);
-    return l.map(x => x.t).join('') || '<span class="doux">Les derniers jets de la table s’affichent ici.</span>';
+    return l.map(x => x.t).join('') + (l.length && D.etat.table.length ? '<button class="q-vide" data-a="videtable">Vider le chat</button>' : '') || '<span class="doux">Les derniers jets de la table s’affichent ici.</span>';
   }
   const mj = () => `<div class="q-mj"><header class="q-barre"><h1>Compagnon <small class="q-version">${VERSION}</small></h1><span class="g"></span>${CENTRES.map(([k, t]) => `<button class="q-large ${ui.centre === k ? 'on' : ''}" data-a="centre" data-v="${k}" aria-pressed="${ui.centre === k}">${t}</button>`).join('')}<button data-a="biblio">Préparer</button><span class="g q-large"></span><button data-a="des">Dés</button>${Ligne.mj ? '<button data-a="joueurs">Joueurs</button>' : ''}<button data-a="sortir">Sortir</button></header>
     <div class="q-plan ${D.etat.mainFerme ? 'plie' : ''} ${ui.centre === 'table' && D.etat.tablePleine ? 'j-plein' : ''}">${groupe()}${centre()}${panneau(toutMJ(), true, 'Sous la main', D.etat.mainFerme && large(), '')}</div>
@@ -108,7 +108,7 @@ const Ecrans = o => {
     <nav class="q-bas">${[['groupe', 'Groupe'], ...CENTRES, ['main', 'Sous la main']].map(([k, t]) => `<button data-a="pan" data-v="${k}" class="${k === ui.pan || ui.pan === 'centre' && k === ui.centre ? 'on' : ''}">${t}</button>`).join('')}</nav></div>`;
 
   /* ---------- Joueur ---------- */
-  const barreJoueur = p => `<header class="q-barre q-fixe"><h1>${h(p.nom || 'Sans nom')}</h1><span class="g"></span><button class="q-ouvre" data-a="mainplie">Connu</button>${D.etat.jeu.fond ? '<button data-a="voirtable">Table</button>' : ''}<button data-a="tableau">Carte</button>${cartes().length ? '<button data-a="voiratlas">Atlas</button>' : ''}<button class="q-pasetroit" data-a="modifier">Modifier</button><button data-a="des">Dés</button><button data-a="sortir">Sortir</button></header>`;
+  const barreJoueur = p => `<header class="q-barre q-fixe"><h1>${h(p.nom || 'Sans nom')}</h1><span class="g"></span><button class="q-ouvre" data-a="mainplie">Connu</button>${Jeu.scene() ? '<button data-a="voirtable">Table</button>' : ''}<button data-a="tableau">Carte</button>${cartes().length ? '<button data-a="voiratlas">Atlas</button>' : ''}<button class="q-pasetroit" data-a="modifier">Modifier</button><button data-a="des">Dés</button><button data-a="sortir">Sortir</button></header>`;
   const tableJoueur = () => `<div class="vuejeu"><header class="q-barre"><button data-a="accueil">‹ Ma fiche</button><h1 class="g">Table</h1><button data-a="des">Dés</button></header><main id="jeu"></main></div>`;
   /* L'atlas du joueur : seulement les cartes et les lieux que le meneur a montrés. */
   function atlasJoueur() {

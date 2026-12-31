@@ -1,5 +1,11 @@
 # Versions
 
+## Bêta 0.96 (31 décembre 2026)
+- Hors partie, la fiche s'ouvre en premier et un bouton « Aventure » mène au tableau.
+- La table de jeu se ferme aux joueurs 15 minutes après le départ du meneur.
+- « Se cacher » lance un jet de Discrétion et grise le pion.
+- Le meneur peut vider le chat.
+
 ## Bêta 0.95 (31 décembre 2026)
 - Nouvel écran du joueur : la carte au centre, des fenêtres (fiche, sac, sorts, aventure), un chat de partie.
 - Barre d'action à régler soi-même, par glisser-déposer ou clic droit.

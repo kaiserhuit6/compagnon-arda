@@ -60,7 +60,7 @@ const Joueur = o => {
   }
 
   /* ---------- Agir ---------- */
-  const scene = () => D.etat.jeu?.fond && Jeu.lanceur(Jeu.scene());
+  const scene = () => Jeu.scene() && Jeu.lanceur(Jeu.scene());
   function stop() { if (Jeu.visee) Jeu.viser(null); }
   function agir(cle, x = {}) {
     const p = moi(), i = lire(cle, x.niv); if (!i) return; const meme = Jeu.visee?.cle === cle && !x.force; stop(); if (meme) return dessinerBas(); demandes = {};
@@ -106,7 +106,7 @@ const Joueur = o => {
     jets.forEach((r, i) => { if (r.des.length) noter(i && s ? 'Attaque sournoise' : x.titre.replace(/ → .*/, '') + ' : dégâts', { ...r, bonus: des[i].bonus }, des[i].faces, des[i].nb, { muet: true, note: T.crit ? 'Coup critique : dés doublés' : '' }); }); maj();
   }
   function capacite(p, i) { if (Tour.joue(p) && Tour.parActions(i.k)) return dire(/^attaque suppl/i.test(i.k.nom) ? `Automatique : ${Tour.attaques(p)} attaques par action.` : 'Choisis dans le bouton « Actions », pendant ton tour.'); const rendre = Tour.payer(p, i.cout), c = [Tour.joue(p) && nomCout(i), i.cout?.res && `reste ${Tour.reste(p, i.cout.res)}`].filter(Boolean).join(', '); annoncer(p, i.k.nom, [i.k.origine || 'Capacité', c].filter(Boolean).join(' · '), i.k.texte || i.k.description, `${i.k.nom} : noté dans le chat`, rendre); }
-  function base(i) { const p = moi(), rendre = Tour.payer(p, i.cout); annoncer(p, i.nom, COUT[i.cout.k], i.dit, i.nom, rendre); }
+  function base(i) { const p = moi(), rendre = Tour.payer(p, i.cout); if (i.base === 'cacher') { const r = R.lancer({ bonus: lire('comp|discretion').jet, mode: ui.mode }); noter('Se cacher : Discrétion', r, 20, 1); if (scene()) Jeu.frappe({ cacher: 1, total: r.total }); return maj(); } annoncer(p, i.nom, COUT[i.cout.k], i.dit, i.nom, rendre); }
   function objet(p, i) { if (!/consommable|nourriture/.test(i.o.categorie)) return A.montreobjet(i.o.id); Tour.payer(p, i.cout); annoncer(p, i.o.nom, 'Utilisé', i.o.description, '', null, true); A.utiliser(i.o.id); }
   function libre(t) { const f = R.formule(t.replace(/\s/g, '')); if (!f?.faces) return false; noter(t, R.lancer(f), f.faces, f.nb); maj(); return true; }
   // Un clic venu d'une fiche existante : vrai s'il est traité ici.
@@ -134,7 +134,7 @@ const Joueur = o => {
   /* ---------- Fenêtres ---------- */
   const I = { fiche: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21c0-5 4-7 8-7s8 2 8 7', sac: 'M8 8V6a4 4 0 0 1 8 0v2M5 8h14l1 12H4zM9 13h6', sorts: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M12 6v5M9.500 8.500h5', aventure: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14', connu: 'M12 6c-2-2-5-2-8-1v13c3-1 6-1 8 1 2-2 5-2 8-1V5c-3-1-6-1-8 1zM12 6v13', atlas: 'M12 21c4-5 6-8 6-11a6 6 0 0 0-12 0c0 3 2 6 6 11zM12 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4', des: 'M12 2l9 5v10l-9 5-9-5V7zM12 8l5 8H7zM12 2v6M3 7l4 9M21 7l-4 9', chat: 'M4 5h16v11H10l-5 4v-4H4z', plus: 'M5 12h.1M12 12h.1M19 12h.1', table: 'M4 4h16v16H4zM4 9.300h16M4 14.700h16M9.300 4v16M14.700 4v16' };
   const NOMS = { fiche: () => moi().nom || 'Sans nom', sac: () => 'Sac', sorts: () => 'Sorts', aventure: () => 'Tableau d’aventure', connu: () => 'Ce que je connais', atlas: () => 'Atlas', choix: () => 'Que mettre dans cette case ?' }, TAILLE = { fiche: [1012, 2000], sac: [410, 0], sorts: [620, 2000], aventure: [920, 640], connu: [420, 640], atlas: [980, 660], choix: [400, 560] };
-  const dock = () => [['fiche', 'Fiche'], ['sac', 'Sac'], ['sorts', 'Sorts'], ...(D.etat.jeu?.fond ? [['aventure', 'Aventure']] : []), ['connu', 'Connu'], ...(D.etat.notes.some(x => x.dossier === 'Cartes' && x.image) ? [['atlas', 'Atlas']] : [])];
+  const dock = () => [['fiche', 'Fiche'], ['sac', 'Sac'], ['sorts', 'Sorts'], ['aventure', 'Aventure'], ['connu', 'Connu'], ...(D.etat.notes.some(x => x.dossier === 'Cartes' && x.image) ? [['atlas', 'Atlas']] : [])];
   function fermerTout() { fens = []; place = ''; }
   function fermerFen(k) { fens = fens.filter(f => f.k !== k); if (k === 'sac') place = ''; dessiner(); }
   function ouvrir(k, garde) {
@@ -186,7 +186,7 @@ const Joueur = o => {
     const pip = (cls, on, nom) => `<span class="n-pip ${cls} ${on ? 'on' : ''}" role="img" aria-label="${nom} : ${on ? 'disponible' : 'utilisée'}"><i></i>${nom}</span>`;
     if (!e) return `<div class="n-tour"><b>Round ${n(t.round)}</b><span>Au tour de ${h(qui)}</span>${btn('jinit', 'Lancer l’initiative', 'v')}</div>`;
     if (!mien) return `<div class="n-tour"><b>Round ${n(t.round)}</b><span>Au tour de ${h(qui)}</span>${pip('r', !e.r, 'Réaction')}</div>`;
-    const M2 = Tour.marche(p, D.etat.jeu?.fond && Jeu.pions(Jeu.scene()).find(x => x.perso === p.id)), fini = D.etat.tableau.some(d => d.id === 'fin:' + p.id && d.cle === t.cle), non = Tour.incapable(p);
+    const M2 = Tour.marche(p, Jeu.scene() && Jeu.pions(Jeu.scene()).find(x => x.perso === p.id)), fini = D.etat.tableau.some(d => d.id === 'fin:' + p.id && d.cle === t.cle), non = Tour.incapable(p);
     return `<div class="n-tour mien"><b>Ton tour</b>${non ? `<span>${h(non)}</span>` : `${pip('a', e.a <= e.plus || e.att > 0, e.att > 0 ? `${e.att} attaque${e.att > 1 ? 's' : ''}` : e.plus > 0 && e.a <= e.plus ? `Action${e.plus - e.a + 1 > 1 ? ' ×' + (e.plus - e.a + 1) : ''}` : Tour.attaques(p) > 1 && !e.a ? `Action (${Tour.attaques(p)} attaques)` : 'Action')}${pip('b', !e.b || e.batt > 0, e.batt > 0 ? '1 coup bonus' : 'Bonus')}${pip('r', !e.r, 'Réaction')}<span class="n-pas" title="Déplacement restant"><i style="width:${M2.total ? Math.min(100, 100 * M2.reste / M2.total) : 0}%"></i><em>${m(M2.reste)}</em></span>${btn('jactions', 'Actions')}`}${fini ? '<span>Tour fini…</span>' : btn('jfin', 'Finir mon tour', 'v')}</div>`;
   }
   function htmlConsigne() {
@@ -215,7 +215,7 @@ const Joueur = o => {
     const p = moi(), c = R.calculer(p), e = o.etatsDe(p).map(x => x.nom).join(', '), t = Tour.joue(p);
     $('#n-moi').innerHTML = `<i style="background-image:url('${h(p.portrait || '')}')"></i><span><b>${h(p.nom || 'Sans nom')}</b><span class="vieb"><u style="width:${Math.min(100, 100 * n(p.pv) / Math.max(1, c.pvMax.total))}%"></u><em>${n(p.pv)} / ${c.pvMax.total}${n(p.pvTemp) ? ' + ' + n(p.pvTemp) : ''}</em></span><small>CA ${c.ca.total}${e ? ' · ' + h(e) : ''}</small></span>`; $('#n-moi').classList.toggle('joue', !!t && t.qui === p.id);
     const ic = (k, t, a, on) => `<button ${a} class="${on ? 'on' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[k]}"/></svg>${t}</button>`;
-    $('#n-dock').innerHTML = (D.etat.jeu?.fond && TEL() ? ic('table', 'Table', 'data-a="voirtable"', !fens.length && !chat) : '') + dock().map(([k, t]) => ic(k, t, `data-fen="${k}"`, fens.some(f => f.k === k))).join('') + (TEL() ? '' : ic('des', 'Dés', 'data-a="des"')) + (ETROIT() ? ic('chat', 'Chat', 'data-chat', chat) : '') + ic('plus', 'Plus', 'data-plusmenu') + (D.etat.jeu?.fond && !TEL() ? '<button data-a="voirtable" class="n-cachee" tabindex="-1" aria-hidden="true"></button>' : '');
+    $('#n-dock').innerHTML = (Jeu.scene() && TEL() ? ic('table', 'Table', 'data-a="voirtable"', !fens.length && !chat) : '') + dock().map(([k, t]) => k === 'aventure' && !Jeu.scene() ? ic(k, t, 'data-a="voirtable"', !fens.length && !(ETROIT() && chat)) : ic(k, t, `data-fen="${k}"`, fens.some(f => f.k === k))).join('') + (TEL() ? '' : ic('des', 'Dés', 'data-a="des"')) + (ETROIT() ? ic('chat', 'Chat', 'data-chat', chat) : '') + ic('plus', 'Plus', 'data-plusmenu') + (Jeu.scene() && !TEL() ? '<button data-a="voirtable" class="n-cachee" tabindex="-1" aria-hidden="true"></button>' : '');
   }
 
   const squelette = () => `<div id="n-ecran"><main id="n-carte"></main><button id="n-moi" data-fen="fiche" aria-label="Ouvrir ma fiche"></button><nav id="n-dock" aria-label="Fenêtres"></nav>
@@ -224,11 +224,12 @@ const Joueur = o => {
   // Les anciennes adresses (table, tableau, atlas, pages de la fiche) ouvrent la fenêtre correspondante.
   function arriver() {
     const r = o.route(), v = { tableau: 'aventure', atlas: 'atlas' }[r.vue] || { inventaire: 'sac', sorts: 'sorts', bio: 'fiche' }[r.sous]; ui.moi = moi().id;
-    if (r.vue !== 'perso' || r.sous) { history.replaceState(null, '', '#/perso/' + ui.moi); if (r.vue === 'jeu') fermerTout(); if (v && !(v === 'aventure' && !D.etat.jeu?.fond) && $('#n-carte')) return () => ouvrir(v, true); } return null;
+    if (r.vue !== 'perso' || r.sous) { history.replaceState(null, '', '#/perso/' + ui.moi); if (r.vue === 'jeu') fermerTout(); if (v && !(v === 'aventure' && !Jeu.scene()) && $('#n-carte')) return () => ouvrir(v, true); } return null;
   }
   function dessinerTout() {
-    if (!$('#n-ecran')) { $('#app').innerHTML = squelette(); dernierChat = ''; vuChat = ''; } const suite = arriver();
-    const C = $('#n-carte'), g = D.etat.jeu?.fond ? 'jeu' : 'aventure'; if (C.dataset.g !== g || g === 'aventure' && !C.querySelector('#tableau') && Ligne.tableauPret) { if (g === 'aventure' && Jeu.visee) Jeu.viser(null); fens = fens.filter(f => f.k !== 'aventure'); C.dataset.g = g; C.innerHTML = g === 'jeu' ? '<div id="jeu"></div>' : aventure(); }
+    let neuf = false;
+    if (!$('#n-ecran')) { $('#app').innerHTML = squelette(); dernierChat = ''; vuChat = ''; neuf = true; } const versTableau = o.route().vue === 'tableau'; let suite = arriver(); if (neuf && !suite && !versTableau && !Jeu.scene() && !fens.length) suite = () => ouvrir('fiche', true); // hors partie : la fiche d'abord (demande du MJ)
+    const C = $('#n-carte'), g = Jeu.scene() ? 'jeu' : 'aventure'; if (C.dataset.g !== g || g === 'aventure' && !C.querySelector('#tableau') && Ligne.tableauPret) { if (g === 'aventure' && Jeu.visee) Jeu.viser(null); fens = fens.filter(f => f.k !== 'aventure'); C.dataset.g = g; C.innerHTML = g === 'jeu' ? '<div id="jeu"></div>' : aventure(); }
     const t = Tour.la(), p = moi(), cle = t?.cle || ''; if (cle !== dernierTour) { const e = Tour.joue(p); if (dernierTour !== '' && Jeu.visee && !Jeu.visee.reac) stop(); if (e?.qui === p.id) dire('À toi de jouer !'); dernierTour = cle; }
     dessinerTete(); dessinerFens(); dessinerBas(); dessinerChat(); if (suite) suite();
   }
@@ -256,7 +257,7 @@ const Joueur = o => {
   const menuMoi = () => [...dock().map(([k, t]) => [t, () => ouvrir(k, true)]), '-', ['Lancer l’initiative', () => agir('init')], ['États…', () => A.etats(moi().id)], ['Modifier ma fiche', () => A.modifier()], ...D.etat.persos.filter(p => p !== moi()).map(p => ['Jouer ' + (p.nom || 'Sans nom'), () => A.ouvrir(p.id)]), '-', ['Réglages de l’appareil', () => A.reglages()], ['Sortir', () => A.sortir()]];
   function menuCarte(x, y) {
     const s = Jeu.sousSouris(x, y), q = s?.pion, p = moi(); if (!q) return ['Carte', '', [s?.porte ? [s.porte.o ? 'Fermer la porte' : 'Ouvrir la porte', () => Jeu.porte(s.porte)] : 0, '-', ['Centrer sur moi', () => Jeu.voirMoi()], ['Voir toute la carte', () => Jeu.zoom('0')], ['Mesurer', () => Jeu.commande('outil|regle')], ['Signaler un endroit', () => Jeu.commande('outil|signal')], '-', ...dock().map(([k, t]) => [t, () => ouvrir(k, true)])]];
-    if (q.perso === p.id) return [p.nom, '', [['Lumière que je porte…', () => { Jeu.sel = { id: q.id }; Jeu.rafraichir(); }], ['Centrer sur moi', () => Jeu.voirMoi()], '-', ...menuMoi()]];
+    if (q.perso === p.id) return [p.nom, '', [q.cache ? ['Ne plus me cacher', () => Jeu.frappe({ cacher: 0 })] : 0, ['Lumière que je porte…', () => { Jeu.sel = { id: q.id }; Jeu.rafraichir(); }], ['Centrer sur moi', () => Jeu.voirMoi()], '-', ...menuMoi()]];
     const v = Jeu.visee, l = [...R.calculer(p).attaques.map(a => 'att|' + a.id), ...p.sorts.map(x2 => 'sort|' + x2.id)].map(k => [k, lire(k)]).filter(([, i]) => i.viser && !i.gris && i.cible === (q.perso ? 'ami' : 'ennemi'));
     const lignes = l.map(([k, i]) => { Jeu.viser({ i, perso: p.id }); const non = empeche(i) || Jeu.possible(Jeu.scene(), q), g = !non && (i.a || i.s.attaque) && Jeu.gene(q, i); return [i.nom, () => agir(k, { cible: q.id, force: 1 }), non || (g ? 'désavantage' : ''), non]; }); Jeu.viser(v || null);
     return [q.nom || 'Créature', 'à ' + m(Jeu.ecart(q)), lignes.length ? lignes : [['Aucune action possible', () => {}, '', true]]];

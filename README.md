@@ -2,7 +2,7 @@
 
 Application de jeu de rôle pour un groupe privé : fiches de personnage, écran du meneur et table de jeu.
 
-**Version actuelle : bêta 0.95.** Encore en essai, des bugs sont connus. Voir [VERSIONS.md](VERSIONS.md).
+**Version actuelle : bêta 0.96.** Encore en essai, des bugs sont connus. Voir [VERSIONS.md](VERSIONS.md).
 
 Site : https://kaiserhuit6.github.io/compagnon-arda/ (un code d'accès est nécessaire pour rejoindre la table).
 

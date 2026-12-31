@@ -9,7 +9,7 @@ const Jeu = (() => {
   const active = () => scenes().find(s => s.active);
   const mj = () => !Ligne.joueur;
   let choix = '';
-  const scene = () => mj() ? D.etat.scenes?.[choix] || active() || scenes()[0] : D.etat.jeu?.fond;
+  const scene = () => mj() ? D.etat.scenes?.[choix] || active() || scenes()[0] : Ligne.meneurLa ? D.etat.jeu?.fond : undefined;
   // L'image d'une carte : celle d'une note, ou une image ajoutée, rangée à part (« @identifiant ») pour ne pas repartir à chaque mur.
   const adresse = S => !S ? '' : !mj() ? D.etat.jeu.image?.src : S.image[0] === '@' ? D.etat.fonds[S.image.slice(1)]?.src : S.image;
   const jeuDe = S => D.etat.jeux[S.id] || (D.etat.jeux[S.id] = { id: S.id, pions: [], vu: {} });
@@ -38,7 +38,7 @@ const Jeu = (() => {
       murs: S.murs.map(w => w.k === 's' && !w.o ? { k: 'm', a: w.a } : 'ps'.includes(w.k) ? { id: w.id, k: 'p', a: w.a, o: !!w.o, q: n(w.q) } : { k: w.k, a: w.a }), lums: S.lums.filter(x => x.on !== false).map(({ x, y, v, f, c }) => ({ x, y, v, f, c: c || '' })) };
     const table = J.pions.filter(p => p.couche !== 'mj'), c = V.clarte(S, table, yeux(table));
     const vus = table.filter(p => p.perso || S.fog === 'aucun' || V.seVoit(c, S, p));
-    const petit = p => ({ id: p.id, x: p.x, y: p.y, q: n(p.q), t: p.t, couleur: p.couleur || '', lum: p.lum || null, etats: (p.perso ? D.etat.persos.find(x => x.id === p.perso)?.etats : p.etats) || [], ...(p.perso ? { perso: p.perso, nuit: n(p.nuit), nom: p.nom, ...(p.fait ? { fait: p.fait } : {}) } : { image: p.image || '', nom: p.nomVu ? p.nom : '', ko: mort(p) }), tour: !!tour && (p.ligne === tour || !!p.perso && 'p-' + p.perso === tour) });
+    const petit = p => ({ id: p.id, x: p.x, y: p.y, q: n(p.q), t: p.t, ...(p.cache ? { cache: true } : {}), couleur: p.couleur || '', lum: p.lum || null, etats: (p.perso ? D.etat.persos.find(x => x.id === p.perso)?.etats : p.etats) || [], ...(p.perso ? { perso: p.perso, nuit: n(p.nuit), nom: p.nom, ...(p.fait ? { fait: p.fait } : {}) } : { image: p.image || '', nom: p.nomVu ? p.nom : '', ko: mort(p) }), tour: !!tour && (p.ligne === tour || !!p.perso && 'p-' + p.perso === tour) });
     cachePub = { cle, v: { fond, image: { type: 'jeu', src: adresse(S) || '' }, pions: { type: 'jeu', l: vus.map(petit) }, vu: { type: 'jeu', gen: S.gen, l: S.fog === 'vision' && S.explorer ? J.vu : {} } } };
     return cachePub.v;
   }
@@ -102,6 +102,9 @@ const Jeu = (() => {
   function coup(S, J, d, defaire) {
     J.coups = J.coups || []; if (J.coups.includes(d.id)) return ''; J.coups = [...J.coups, d.id].slice(-60);
     const a = J.pions.find(p => p.id === d.de && p.perso), f = a && D.etat.persos.find(x => x.id === a.perso); if (!f || d.sc !== S.id) return '';
+    // Se cacher grise le pion (demande du MJ) ; attaquer ou blesser le montre de nouveau. Qui le voit vraiment reste au meneur.
+    const montrer = v => { const av = !!a.cache; if (av === v) return; a.cache = v; defaire.push(() => { a.cache = av; }); };
+    if ('cacher' in d) { if (d.cacher && !Tour.sonTour(f)) return ''; montrer(!!d.cacher); return `${f.nom} ${d.cacher ? `se cache (Discrétion ${n(d.total)})` : 'ne se cache plus'}`; }
     if (d.touche) return degatsDe(S, J, d, f, a, defaire);
     const nom = String(d.nom || 'Action').slice(0, 80), type = String(d.type || '').slice(0, 40), refuse = r => { ecrire(f, nom, 'Sans effet : ' + r, ''); return `${f.nom}, ${nom} : ${r}`; };
     if (!d.reac && !Tour.sonTour(f)) return refuse('ce n’est plus son tour');
@@ -109,7 +112,7 @@ const Jeu = (() => {
     if (d.z) { const z = { f: d.z.f, m: Math.min(300, n(d.z.m)), x: n(d.z.x), y: n(d.z.y), a: n(d.z.a) }; if (Math.hypot(z.x - a.x, z.y - a.y) > V.unites(S, n(d.portee) + 1.5) * 1.5) return refuse('hors de portée'); cibles = table.filter(p => dedans(S, z, p) && !(d.z.sansMoi && p.id === a.id)); if (!d.z.dure) D.etat.tableau = D.etat.tableau.filter(x => x.id !== 'zone:' + a.perso); }
     else { const q = table.find(p => p.id === d.vers); if (!q) return ''; const non = horsAtteinte(S, a, q, d.portee); if (non) return refuse(non); cibles = [q]; }
     // Un soin est lancé ici. Des dégâts attendent que le joueur les lance (demande du MJ) : on garde qui les prendra, et quelle part.
-    const l = d.des && d.soin ? lances(d.des) : [], plein = somme(l), blesse = !d.soin && (Array.isArray(d.des) ? d.des : []).some(x => n(x.nb) || n(x.bonus)), secret = [], dits = [], pris = []; let crit = false, sour = 0;
+    const l = d.des && d.soin ? lances(d.des) : [], plein = somme(l), blesse = !d.soin && (Array.isArray(d.des) ? d.des : []).some(x => n(x.nb) || n(x.bonus)), secret = [], dits = [], pris = []; let crit = false, sour = 0; if (d.jet || blesse || d.sauv) montrer(false);
     cibles.forEach(q => {
       const qui = nomPublic(q), lui = q.id === a.id ? 'soi' : qui; let v = plein, t = '';
       if (d.jet) {
@@ -253,11 +256,12 @@ const Jeu = (() => {
   function lumieres(S, px) { S.lums.forEach(l => { const on = l.on !== false, moi = sel?.lum === l.id; if (moi) [[l.v, '#ffe08a'], [l.f, '#c79b3b']].forEach(([m, c]) => { ctx.beginPath(); ctx.arc(l.x, l.y, V.unites(S, n(m)), 0, 7); ctx.strokeStyle = c; ctx.lineWidth = 1.5 * px; ctx.setLineDash([6 * px, 5 * px]); ctx.stroke(); ctx.setLineDash([]); }); ctx.beginPath(); ctx.arc(l.x, l.y, 9 * px, 0, 7); ctx.fillStyle = on ? '#ffd257' : '#6f675a'; ctx.fill(); ctx.strokeStyle = moi ? '#a01818' : '#3a2917'; ctx.lineWidth = (moi ? 3 : 1.5) * px; ctx.stroke(); }); }
   function pion(S, p, c, px) {
     const enMain = g?.p?.id === p.id && g.pos, [x, y] = enMain ? g.pos : [p.x, p.y], r = c * Math.max(.5, n(p.t) || 1) * .44, q = personnage(p), im = image(q ? q.portrait : p.image), l = ligneDe(p), tour = mj() ? !!D.etat.rencontre?.tour && (p.ligne === D.etat.rencontre.tour || !!p.perso && 'p-' + p.perso === D.etat.rencontre.tour) : p.tour, ko = p.ko || mort(p), cache = mj() && !parQui && (p.couche === 'mj' || S.active && !p.perso && !vuIci(S, p));
-    ctx.save(); ctx.globalAlpha = p.couche === 'mj' && mj() ? .55 : ko ? .6 : 1;
+    ctx.save(); ctx.globalAlpha = p.couche === 'mj' && mj() ? .55 : ko ? .6 : p.cache ? .85 : 1;
     if (tour) { ctx.beginPath(); ctx.arc(x, y, r + 4 * px, 0, 7); ctx.fillStyle = 'rgba(255,214,102,.55)'; ctx.fill(); }
     ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = p.perso ? '#e8d5a5' : '#4a2a20'; ctx.fill(); ctx.save(); ctx.clip();
     if (im) { const z = Math.max(2 * r / im.naturalWidth, 2 * r / im.naturalHeight), w = im.naturalWidth * z, hh = im.naturalHeight * z; if (ko) ctx.filter = 'grayscale(1)'; ctx.drawImage(im, x - w / 2, hh > 2 * r ? y - r - (hh - 2 * r) * .12 : y - r, w, hh); ctx.filter = 'none'; }
     else { ctx.fillStyle = p.perso ? '#3a2917' : '#f3e6c4'; ctx.font = `${r * 1.1}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((p.nom || '?')[0].toUpperCase(), x, y + r * .06); }
+    if (p.cache) { ctx.fillStyle = 'rgba(120,120,120,.38)'; ctx.fillRect(x - r, y - r, 2 * r, 2 * r); }
     ctx.restore(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.lineWidth = Math.max(2 * px, r * .09); ctx.strokeStyle = sel?.id === p.id ? '#ffe08a' : p.couleur || (p.perso ? '#2f6b2a' : '#a01818'); if (cache) ctx.setLineDash([5 * px, 4 * px]); ctx.stroke(); ctx.setLineDash([]);
     if (ko) { trait([x - r * .6, y - r * .6, x + r * .6, y + r * .6], '#a01818', r * .14); trait([x + r * .6, y - r * .6, x - r * .6, y + r * .6], '#a01818', r * .14); }
     // Les PV ne s'affichent que chez le meneur, et chez le joueur pour son propre personnage.
