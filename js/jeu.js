@@ -9,7 +9,7 @@ const Jeu = (() => {
   const active = () => scenes().find(s => s.active);
   const mj = () => !Ligne.joueur;
   let choix = '';
-  const scene = () => mj() ? D.etat.scenes?.[choix] || active() || scenes()[0] : Ligne.meneurLa ? D.etat.jeu?.fond : undefined;
+  const scene = () => mj() ? D.etat.scenes?.[choix] || active() || D.etat.scenes?.[D.etat.derniere] || scenes()[0] : Ligne.meneurLa ? D.etat.jeu?.fond : undefined;
   // L'image d'une carte : celle d'une note, ou une image ajoutée, rangée à part (« @identifiant ») pour ne pas repartir à chaque mur.
   const adresse = S => !S ? '' : !mj() ? D.etat.jeu.image?.src : S.image[0] === '@' ? D.etat.fonds[S.image.slice(1)]?.src : S.image;
   const jeuDe = S => D.etat.jeux[S.id] || (D.etat.jeux[S.id] = { id: S.id, pions: [], vu: {} });

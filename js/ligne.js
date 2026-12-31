@@ -8,9 +8,16 @@ const Ligne = (() => {
   const SECRETS = { scene: 'scenes', jeu: 'jeux', fond: 'fonds' }, secret = i => { const k = i.indexOf(':'), s = SECRETS[i.slice(0, k)]; return s && [s, i.slice(k + 1)]; };
   let miens = {}; // dernières copies publiques faites par cet appareil : deux appareils du MJ ne se corrigent pas sans fin
   let L = vierge(), etat = '', membres = [], occupe = false, encore = false, minuteur = 0, rappel = () => {}, pret = false, tableauPret = false, vif = false, ici = false;
-  /* Présence du meneur (règle du MJ : pas de table sans lui). Son appareil date « jeu:la » chaque minute tant qu'une scène ou un combat est ouvert ;
+  /* Présence du meneur (règle du MJ : pas de table sans lui). Son appareil date « jeu:la » chaque minute tant qu'une scène est ouverte ;
      15 minutes après la dernière date, un joueur n'a plus ni table ni tour de combat. */
   const ABSENT = 15 * 60000, meneurLa = () => { const t = D.etat.jeu?.la?.t; return !!t && Date.now() - t < ABSENT + 60000; };
+  /* Une partie commence toujours table fermée (règle du MJ). Si aucun appareil du meneur n'a donné signe de vie depuis 15 minutes, la scène que la table croit encore ouverte
+     est refermée avant tout envoi. Elle garde pions, brouillard et combat : le meneur la rouvre là où elle en était (etat.derniere). « vie » : dernier passage réussi de cet appareil. */
+  function debutDePartie(info) {
+    if (L.role !== 'mj') return; const a = Jeu.active(), vu = Math.max(L.vie || 0, L.vieAutre || 0);
+    if (a && L.jeu['scene:' + a.id]?.d?.active && Date.now() - vu > ABSENT + 60000) { Object.values(D.etat.scenes).forEach(s => { if (s.active) s.active = false; }); info.change = info.refermee = true; }
+    if (a) D.etat.derniere = a.id; L.vie = Date.now();
+  }
   try { const s = JSON.parse(localStorage.getItem(RANGE) || '{}'); L = { ...vierge(), ...s }; if (s.code && !s.tableau) L.depuis = 0; /* lien d’avant les notes ou le tableau : tout relire une fois */ } catch (e) { /* lien à refaire */ }
   // Une version d'avant le partage des notes les rangeait dans la bibliothèque : on relit la table.
   if (D.etat.biblio.some(b => b.type === 'note')) { D.etat.biblio = D.etat.biblio.filter(b => b.type !== 'note'); Object.keys(L.biblio).forEach(i => { if (i.startsWith('note:')) delete L.biblio[i]; }); L.depuis = 0; }
@@ -101,6 +108,7 @@ const Ligne = (() => {
     if (x.g === 'biblio' && x.i.startsWith('jeu:')) { // la scène ouverte, telle que les joueurs la voient
       const k = x.i.slice(4), m = x.s ? undefined : somme(canon(x.d)); if (L.scene[k] === m) return false;
       if (k === 'fond' && !x.s && !L.scene[k] && L.role !== 'mj') neufs.push({ scene: true });
+      if (k === 'la' && !x.s) L.vieAutre = Math.max(L.vieAutre || 0, Number(x.d.t) || 0);
       if (x.s) delete L.scene[k]; else L.scene[k] = m; if (L.role === 'mj') return false;
       if (x.s) delete E.jeu[k]; else E.jeu[k] = x.d; return k !== 'la';
     }
@@ -177,7 +185,7 @@ const Ligne = (() => {
       if (E.rencontre && !egal(E.rencontre, L.rencontre?.d)) l.push({ g: 'reglage', i: 'rencontre', v: L.rencontre?.v || 0, d: E.rencontre });
       Object.entries(SECRETS).forEach(([g, s]) => Object.entries(E[s]).forEach(([id, x]) => { const i = g + ':' + id, c = L.jeu[i]; if (s === 'fonds' ? !c : !egal(x, c?.d)) l.push({ g: 'reglage', i, v: c?.v || 0, d: x }); }));
       Object.keys(L.jeu).forEach(i => { const [s, id] = secret(i); if (!E[s][id]) l.push({ g: 'reglage', i, v: L.jeu[i].v, s: true }); });
-      const P = Jeu.publique(), T = Tour.la(); P.tour = Tour.publique(T && !T.qui ? Jeu.ligneConnue(T.cle.split('|')[2]) : ''); P.la = T || Jeu.active() ? { type: 'jeu', t: Math.floor(Date.now() / 60000) * 60000 } : undefined; ['fond', 'image', 'pions', 'vu', 'tour', 'la'].forEach(k => { const m = P[k] ? somme(canon(P[k])) : undefined; if (m === L.scene[k] || m && m === miens[k]) return; l.push({ g: 'biblio', i: 'jeu:' + k, ...(m ? { d: P[k] } : { s: true }) }); });
+      const P = Jeu.publique(), T = Tour.la(); P.tour = Tour.publique(T && !T.qui ? Jeu.ligneConnue(T.cle.split('|')[2]) : ''); P.la = Jeu.active() ? { type: 'jeu', t: Math.floor(Date.now() / 60000) * 60000 } : undefined; ['fond', 'image', 'pions', 'vu', 'tour', 'la'].forEach(k => { const m = P[k] ? somme(canon(P[k])) : undefined; if (m === L.scene[k] || m && m === miens[k]) return; l.push({ g: 'biblio', i: 'jeu:' + k, ...(m ? { d: P[k] } : { s: true }) }); });
       if (!egal([...(E.livres || [])].sort(), [...(L.livres?.d.l || [])].sort())) l.push({ g: 'reglage', i: 'livres', v: L.livres?.v || 0, d: { l: E.livres || [] } });
     }
     return l;
@@ -236,6 +244,7 @@ const Ligne = (() => {
     try {
       await lire(info);
       if (L.code !== code) return;
+      debutDePartie(info);
       if (!pret) { pret = true; info.premier = true; rappel(info); } // la bibliothèque livrée se complète après la première lecture
       await envoyer(info); etat = 'ok';
       if (info.change || info.recu) D.garder(true); garder();

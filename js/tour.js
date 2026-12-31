@@ -8,7 +8,7 @@ const Tour = (() => {
   const BLOQUE = { neutralise: 'neutralisé', etourdi: 'étourdi', paralyse: 'paralysé', petrifie: 'pétrifié', inconscient: 'inconscient' };
   const etats = p => (p.etats || []).map(e => e.id || e);
   function la() {
-    if (Ligne.joueur) { const t = D.etat.jeu?.tour; return t?.cle && Ligne.meneurLa ? t : null; }
+    if (Ligne.joueur) { const t = D.etat.jeu?.tour; return t?.cle && Jeu.scene() ? t : null; }
     const E = D.etat.rencontre, l = E?.tour && E.lignes.find(x => x.id === E.tour); if (!l) return null;
     return { cle: `${E.id || 'x'}|${E.round}|${E.tour}`, round: E.round, qui: l.perso || '', nom: l.perso ? D.etat.persos.find(p => p.id === l.perso)?.nom || l.nom : l.nom, pj: E.lignes.filter(x => x.perso && x.init !== null).map(x => x.perso) };
   }

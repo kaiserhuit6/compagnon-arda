@@ -1180,6 +1180,7 @@
   function arrive(info) {
     if (info.arret) { document.body.style.overflow = ''; document.body.innerHTML = `<main class="q-accueil"><div class="q-feuille"><h1>Compagnon</h1><p class="q-sous">Ouvert dans un autre onglet</p><p>Un seul onglet travaille à la fois, pour ne rien mélanger.</p><div class="q-code"><button class="btn v" id="reprendre">Reprendre ici</button></div></div></main>`; $('#reprendre').addEventListener('click', () => location.reload()); return; }
     if (info.premier) { if (Ligne.mj) { const neuf = !D.etat.rencontre; Rencontre.la(); if (D.installer(LIVRE) || neuf) D.garder(); } return; }
+    if (info.refermee) dire('Table fermée aux joueurs. Ouvre-la quand la partie commence : tout est resté en place.');
     if (info.change || info.etat || ui.modale?.t === 'joueurs') aRefaire = true;
     const neufs = D.etat.persos.filter(p => D.etat.repos[p.id] && !prets.has(p.id)); prets = new Set(Object.keys(D.etat.repos));
     if (Ligne.mj) { const inits = Rencontre.relever(); if (inits.length) { D.garder(); aRefaire = true; dire('Initiative : ' + inits.join(', ')); } }

@@ -1,5 +1,9 @@
 # Versions
 
+## Bêta 0.97 (31 décembre 2026)
+- Chaque partie commence table fermée : le meneur l'ouvre, et elle reprend là où elle en était.
+- Les tours de combat ne s'appliquent aux joueurs que si la table est ouverte.
+
 ## Bêta 0.96 (31 décembre 2026)
 - Hors partie, la fiche s'ouvre en premier et un bouton « Aventure » mène au tableau.
 - La table de jeu se ferme aux joueurs 15 minutes après le départ du meneur.
